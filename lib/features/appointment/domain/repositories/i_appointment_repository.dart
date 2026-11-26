@@ -35,8 +35,6 @@ abstract interface class IAppointmentRepository {
     CreateAppointmentParams params,
   );
 
-  Future<List<AppointmentEntity>> getTodaysAppointments();
-
   Future<void> updateAppointmentStatus({
     required String appointmentId,
     required AppointmentStatus status,

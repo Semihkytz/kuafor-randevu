@@ -1,7 +1,9 @@
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../service/domain/entities/service_entity.dart';
+import '../../../../core/constants/app_strings.dart';
 import '../../../staff/domain/entities/staff_entity.dart';
+import '../../../staff/domain/repositories/i_staff_repository.dart';
 import '../../domain/entities/appointment_entity.dart';
 import '../../domain/entities/time_slot_entity.dart';
 import '../../domain/repositories/i_appointment_repository.dart';
@@ -41,12 +43,7 @@ final class CustomerInfoSubmitted extends AppointmentEvent {
 }
 
 final class AppointmentSubmitted extends AppointmentEvent {
-  const AppointmentSubmitted({
-    required this.master,
-    this.apprentice,
-  });
-  final StaffEntity master;
-  final StaffEntity? apprentice;
+  const AppointmentSubmitted();
 }
 
 final class AppointmentReset extends AppointmentEvent {
@@ -130,7 +127,7 @@ final class AppointmentFailure extends AppointmentState {
 
 // ── BLoC ──────────────────────────────────────────────────────────────────────
 class AppointmentBloc extends Bloc<AppointmentEvent, AppointmentState> {
-  AppointmentBloc(this._getSlots, this._createAppointment)
+  AppointmentBloc(this._getSlots, this._createAppointment, this._staffRepository)
       : super(const AppointmentInitial()) {
     on<ServiceSelected>(_onServiceSelected);
     on<DateSelected>(_onDateSelected);
@@ -142,10 +139,25 @@ class AppointmentBloc extends Bloc<AppointmentEvent, AppointmentState> {
 
   final GetAvailableSlots _getSlots;
   final CreateAppointment _createAppointment;
+  final IStaffRepository _staffRepository;
 
-  // Seed staff — in production, fetch from repository
-  static const String _masterStaffId = 'a1b2c3d4-0000-0000-0000-000000000001';
-  static const String _apprenticeStaffId = 'a1b2c3d4-0000-0000-0000-000000000002';
+  // Personel veritabanından bir kez yüklenir. Şimdilik ilk aktif usta ve
+  // ilk aktif çırak kullanılır (müşteriye usta seçtirme ayrı bir özellik).
+  bool _staffLoaded = false;
+  StaffEntity? _master;
+  StaffEntity? _apprentice;
+
+  Future<void> _ensureStaff() async {
+    if (_staffLoaded) return;
+    final staff = await _staffRepository.getActiveStaff();
+    _master = staff.where((s) => s.role == StaffRole.master).firstOrNull;
+    _apprentice =
+        staff.where((s) => s.role == StaffRole.apprentice).firstOrNull;
+    _staffLoaded = true;
+  }
+
+  StaffEntity? _apprenticeFor(ServiceEntity service) =>
+      service.assignedRole == ServiceRole.master ? null : _apprentice;
 
   void _onServiceSelected(
     ServiceSelected event, Emitter<AppointmentState> emit,
@@ -166,20 +178,18 @@ class AppointmentBloc extends Bloc<AppointmentEvent, AppointmentState> {
     emit(current.copyWith(date: event.date, slotsLoading: true, slots: [], slot: null, step: 2));
 
     try {
-      final master = StaffEntity(
-        id: _masterStaffId, name: 'Ahmet Usta',
-        role: StaffRole.master, workingStart: '09:00', workingEnd: '20:00',
-      );
-      final apprentice = StaffEntity(
-        id: _apprenticeStaffId, name: 'Mehmet Çırak',
-        role: StaffRole.apprentice, workingStart: '09:00', workingEnd: '20:00',
-      );
+      await _ensureStaff();
+      final master = _master;
+      if (master == null) {
+        emit(const AppointmentFailure(AppStrings.noStaffAvailable));
+        return;
+      }
 
       final slots = await _getSlots(GetAvailableSlotsParams(
         serviceId: current.service!.id,
         date: event.date,
         master: master,
-        apprentice: apprentice,
+        apprentice: _apprenticeFor(current.service!),
       ));
       emit(current.copyWith(
         date: event.date, slots: slots,
@@ -217,6 +227,12 @@ class AppointmentBloc extends Bloc<AppointmentEvent, AppointmentState> {
         current.slot == null ||
         current.customerName == null) return;
 
+    final master = _master;
+    if (master == null) {
+      emit(const AppointmentFailure(AppStrings.noStaffAvailable));
+      return;
+    }
+
     emit(const AppointmentSubmitting());
 
     try {
@@ -225,8 +241,8 @@ class AppointmentBloc extends Bloc<AppointmentEvent, AppointmentState> {
         slot: current.slot!,
         customerName: current.customerName!,
         customerPhone: current.customerPhone,
-        master: event.master,
-        apprentice: event.apprentice,
+        master: master,
+        apprentice: _apprenticeFor(current.service!),
       ));
       emit(AppointmentSuccess(appt));
     } catch (e) {

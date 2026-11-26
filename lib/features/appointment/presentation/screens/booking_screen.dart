@@ -9,7 +9,6 @@ import '../../../../core/constants/app_strings.dart';
 import '../../../../core/di/injection_container.dart';
 import '../../../service/data/repositories/service_repository_impl.dart';
 import '../../../service/domain/entities/service_entity.dart';
-import '../../../staff/domain/entities/staff_entity.dart';
 import '../bloc/appointment_bloc.dart';
 import '../widgets/service_selector.dart';
 import '../widgets/slot_grid.dart';
@@ -40,22 +39,6 @@ class _BookingViewState extends State<_BookingView> {
   DateTime _focusedDay = DateTime.now();
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
-
-  static final _master = const StaffEntity(
-    id: 'a1b2c3d4-0000-0000-0000-000000000001',
-    name: 'Ahmet Usta',
-    role: StaffRole.master,
-    workingStart: '09:00',
-    workingEnd: '20:00',
-  );
-
-  static final _apprentice = const StaffEntity(
-    id: 'a1b2c3d4-0000-0000-0000-000000000002',
-    name: 'Mehmet Çırak',
-    role: StaffRole.apprentice,
-    workingStart: '09:00',
-    workingEnd: '20:00',
-  );
 
   @override
   void initState() {
@@ -199,12 +182,9 @@ class _BookingViewState extends State<_BookingView> {
         return _ConfirmStep(
           state: inProgress,
           onConfirm: () {
-            context.read<AppointmentBloc>().add(AppointmentSubmitted(
-              master: _master,
-              apprentice: inProgress.service?.assignedRole != ServiceRole.master
-                  ? _apprentice
-                  : null,
-            ));
+            context
+                .read<AppointmentBloc>()
+                .add(const AppointmentSubmitted());
           },
           isSubmitting: state is AppointmentSubmitting,
         );

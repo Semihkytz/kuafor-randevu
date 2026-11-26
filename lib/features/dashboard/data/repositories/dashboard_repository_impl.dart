@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../appointment/data/models/appointment_model.dart';
 import '../../../appointment/domain/entities/appointment_entity.dart';
@@ -7,25 +9,32 @@ class DashboardRepositoryImpl implements IDashboardRepository {
   DashboardRepositoryImpl(this._client);
   final SupabaseClient _client;
 
+  /// `!inner`: sadece bugüne düşen segmenti olan randevular döner.
   static const _apptQuery =
-      '*, services(name), appointment_segments(*, staff(name, role))';
+      '*, services(name), appointment_segments!inner(*, staff(name, role))';
 
   @override
   Future<List<AppointmentEntity>> getTodaysAppointments() async {
-    final today = DateTime.now();
-    final dayStart = DateTime(today.year, today.month, today.day);
+    // "Bugün" her çağrıda yeniden hesaplanır — uygulama gece yarısını
+    // açık geçirirse ertesi günün listesi gelir.
+    final now = DateTime.now();
+    final dayStart = DateTime(now.year, now.month, now.day);
     final dayEnd = dayStart.add(const Duration(days: 1));
 
+    // Randevunun oluşturulduğu güne değil, gerçekleşeceği saate göre süz.
     final response = await _client
         .from('appointments')
         .select(_apptQuery)
-        .gte('created_at', dayStart.toUtc().toIso8601String())
-        .lt('created_at', dayEnd.toUtc().toIso8601String())
-        .order('created_at');
+        .gte('appointment_segments.starts_at', dayStart.toUtc().toIso8601String())
+        .lt('appointment_segments.starts_at', dayEnd.toUtc().toIso8601String());
 
-    return (response as List)
+    final appointments = (response as List)
         .map((e) => AppointmentModel.fromJson(e as Map<String, dynamic>))
-        .toList();
+        .where((a) => a.segments.isNotEmpty)
+        .toList()
+      ..sort((a, b) => a.startsAt.compareTo(b.startsAt));
+
+    return appointments;
   }
 
   @override
@@ -54,25 +63,75 @@ class DashboardRepositoryImpl implements IDashboardRepository {
     });
   }
 
+  /// Randevu veya segment tablosunda bir değişiklik olduğunda günün
+  /// listesini baştan çeker. Realtime satırları ilişkili tabloları
+  /// (hizmet adı, segmentler) içermediği için doğrudan kullanılmaz.
   @override
   Stream<List<AppointmentEntity>> watchTodaysAppointments() {
-    final today = DateTime.now();
-    final dayStart = DateTime(today.year, today.month, today.day);
-    final dayEnd = dayStart.add(const Duration(days: 1));
+    RealtimeChannel? channel;
+    late final StreamController<void> changes;
 
-    return _client
-        .from('appointments')
-        .stream(primaryKey: ['id'])
-        .map((rows) {
-          // Filter today's appointments from the stream
-          return rows
-              .where((r) {
-                final created = DateTime.tryParse(r['created_at'] ?? '');
-                if (created == null) return false;
-                return created.isAfter(dayStart) && created.isBefore(dayEnd);
-              })
-              .map((e) => AppointmentModel.fromJson(e))
-              .toList();
-        });
+    changes = StreamController<void>(
+      onListen: () {
+        void onChange(PostgresChangePayload _) {
+          if (!changes.isClosed) changes.add(null);
+        }
+
+        channel = _client
+            .channel('dashboard-appointments')
+            .onPostgresChanges(
+              event: PostgresChangeEvent.all,
+              schema: 'public',
+              table: 'appointments',
+              callback: onChange,
+            )
+            .onPostgresChanges(
+              event: PostgresChangeEvent.all,
+              schema: 'public',
+              table: 'appointment_segments',
+              callback: onChange,
+            )
+            .subscribe();
+      },
+      onCancel: () async {
+        final c = channel;
+        if (c != null) await _client.removeChannel(c);
+        await changes.close();
+      },
+    );
+
+    return changes.stream
+        .transform(_debounce(const Duration(milliseconds: 300)))
+        .asyncMap((_) => getTodaysAppointments());
+  }
+
+  /// Tek randevu birkaç satır değişikliği üretir (randevu + segmentler);
+  /// bunları tek yenilemede birleştirir.
+  static StreamTransformer<void, void> _debounce(Duration wait) {
+    return StreamTransformer<void, void>.fromBind((input) {
+      Timer? timer;
+      late final StreamController<void> out;
+      StreamSubscription<void>? sub;
+      out = StreamController<void>(
+        onListen: () {
+          sub = input.listen(
+            (_) {
+              timer?.cancel();
+              timer = Timer(wait, () => out.add(null));
+            },
+            onError: out.addError,
+            onDone: () {
+              timer?.cancel();
+              out.close();
+            },
+          );
+        },
+        onCancel: () {
+          timer?.cancel();
+          return sub?.cancel();
+        },
+      );
+      return out.stream;
+    });
   }
 }

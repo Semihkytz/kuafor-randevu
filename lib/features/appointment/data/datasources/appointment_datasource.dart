@@ -20,8 +20,6 @@ abstract interface class AppointmentDataSource {
     List<Map<String, dynamic>> segmentsData,
   );
 
-  Future<List<AppointmentModel>> fetchTodaysAppointments();
-
   Future<void> updateStatus(String appointmentId, String status);
 
   Future<void> insertBlockedSlot(Map<String, dynamic> data);
@@ -104,26 +102,6 @@ class SupabaseAppointmentDataSource implements AppointmentDataSource {
     return AppointmentModel.fromJson(
       Map<String, dynamic>.from(response as Map),
     );
-  }
-
-  @override
-  Future<List<AppointmentModel>> fetchTodaysAppointments() async {
-    final today = DateTime.now();
-    final dayStart = DateTime(today.year, today.month, today.day);
-    final dayEnd = dayStart.add(const Duration(days: 1));
-
-    final response = await _client
-        .from('appointments')
-        .select(
-          '*, services(name), appointment_segments(*, staff(name, role))',
-        )
-        .gte('created_at', dayStart.toUtc().toIso8601String())
-        .lt('created_at', dayEnd.toUtc().toIso8601String())
-        .order('created_at');
-
-    return (response as List)
-        .map((e) => AppointmentModel.fromJson(e as Map<String, dynamic>))
-        .toList();
   }
 
   @override

@@ -62,7 +62,10 @@ supabase/migrations/002_storage_policies.sql
 # 3. RLS sıkılaştırma + randevu RPC'leri
 supabase/migrations/003_tighten_rls.sql
 
-# 4. Başlangıç verileri
+# 4. Realtime yayını (dashboard canlı güncelleme)
+supabase/migrations/004_realtime_publication.sql
+
+# 5. Başlangıç verileri
 supabase/seed.sql
 ```
 

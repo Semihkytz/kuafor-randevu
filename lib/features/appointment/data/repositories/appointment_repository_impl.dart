@@ -100,11 +100,6 @@ class AppointmentRepositoryImpl implements IAppointmentRepository {
   }
 
   @override
-  Future<List<AppointmentEntity>> getTodaysAppointments() async {
-    return _dataSource.fetchTodaysAppointments();
-  }
-
-  @override
   Future<void> updateAppointmentStatus({
     required String appointmentId,
     required AppointmentStatus status,

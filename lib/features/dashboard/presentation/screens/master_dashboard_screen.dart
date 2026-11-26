@@ -14,9 +14,6 @@ import '../widgets/block_slot_dialog.dart';
 class MasterDashboardScreen extends StatelessWidget {
   const MasterDashboardScreen({super.key});
 
-  // Seed master staff ID — same as in booking screen
-  static const _masterStaffId = 'a1b2c3d4-0000-0000-0000-000000000001';
-
   @override
   Widget build(BuildContext context) {
     return BlocProvider(
@@ -28,8 +25,6 @@ class MasterDashboardScreen extends StatelessWidget {
 
 class _DashboardView extends StatelessWidget {
   const _DashboardView();
-
-  static const _masterStaffId = MasterDashboardScreen._masterStaffId;
 
   @override
   Widget build(BuildContext context) {
@@ -59,7 +54,7 @@ class _DashboardView extends StatelessWidget {
           IconButton(
             icon: const Icon(Icons.refresh_outlined),
             onPressed: () =>
-                context.read<DashboardBloc>().add(const DashboardLoaded()),
+                context.read<DashboardBloc>().add(const DashboardRefreshed()),
             tooltip: 'Yenile',
           ),
           IconButton(
@@ -205,9 +200,12 @@ class _DashboardView extends StatelessWidget {
   }
 
   void _showBlockSlotDialog(BuildContext context) async {
+    final state = context.read<DashboardBloc>().state;
+    if (state is! DashboardData) return;
+
     final result = await showDialog<Map<String, dynamic>>(
       context: context,
-      builder: (_) => const BlockSlotDialog(staffId: _masterStaffId),
+      builder: (_) => BlockSlotDialog(staffId: state.staff.id),
     );
 
     if (result != null && context.mounted) {

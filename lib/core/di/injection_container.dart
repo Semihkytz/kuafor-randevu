@@ -22,6 +22,8 @@ import '../../features/dashboard/presentation/bloc/dashboard_bloc.dart';
 import '../../features/service/data/repositories/service_repository_impl.dart';
 import '../../features/service/domain/repositories/i_service_repository.dart';
 import '../../features/service/domain/usecases/get_services.dart';
+import '../../features/staff/data/repositories/staff_repository_impl.dart';
+import '../../features/staff/domain/repositories/i_staff_repository.dart';
 
 final sl = GetIt.instance;
 
@@ -49,6 +51,9 @@ Future<void> initDependencies() async {
   sl.registerLazySingleton<IServiceRepository>(
     () => ServiceRepositoryImpl(sl()),
   );
+  sl.registerLazySingleton<IStaffRepository>(
+    () => StaffRepositoryImpl(sl()),
+  );
 
   // ── Services ──────────────────────────────────────────────────────
   sl.registerLazySingleton(() => SlotCalculator());
@@ -63,8 +68,8 @@ Future<void> initDependencies() async {
   sl.registerLazySingleton(() => GetServices(sl()));
 
   // ── BLoC / Cubit ──────────────────────────────────────────────────
-  sl.registerFactory(() => AppointmentBloc(sl(), sl()));
+  sl.registerFactory(() => AppointmentBloc(sl(), sl(), sl()));
   sl.registerFactory(() => SlotPickerCubit(sl()));
   sl.registerFactory(() => CatalogCubit(sl()));
-  sl.registerFactory(() => DashboardBloc(sl(), sl(), sl()));
+  sl.registerFactory(() => DashboardBloc(sl(), sl(), sl(), sl()));
 }

@@ -56,6 +56,9 @@ class AppStrings {
   static const invalidEmail = 'Geçerli bir e-posta girin';
   static const passwordRequired = 'Şifre gerekli';
   static const loginFailed = 'E-posta veya şifre hatalı.';
+  static const notAuthorized =
+      'Bu hesap bir personel kaydına bağlı değil. Yöneticinize başvurun.';
+  static const noStaffAvailable = 'Şu anda randevu verebilecek personel yok.';
 
   // Errors
   static const errorLoading = 'Yüklenirken hata oluştu';

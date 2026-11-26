@@ -1,7 +1,10 @@
 import 'dart:async';
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../../../core/constants/app_strings.dart';
 import '../../../appointment/domain/entities/appointment_entity.dart';
+import '../../../staff/domain/entities/staff_entity.dart';
+import '../../../staff/domain/repositories/i_staff_repository.dart';
 import '../../domain/usecases/block_slot.dart';
 import '../../domain/usecases/get_todays_appointments.dart';
 import '../../domain/usecases/update_appointment_status.dart';
@@ -12,8 +15,20 @@ sealed class DashboardEvent extends Equatable {
   @override List<Object?> get props => [];
 }
 
+/// İlk açılış ve "Tekrar Dene": personeli + listeyi yükler, canlı akışı başlatır.
 final class DashboardLoaded extends DashboardEvent {
   const DashboardLoaded();
+}
+
+/// Yükleme göstergesi olmadan listeyi yeniden çeker.
+final class DashboardRefreshed extends DashboardEvent {
+  const DashboardRefreshed();
+}
+
+final class _DashboardUpdated extends DashboardEvent {
+  const _DashboardUpdated(this.appointments);
+  final List<AppointmentEntity> appointments;
+  @override List<Object?> get props => [appointments];
 }
 
 final class AppointmentStatusUpdated extends DashboardEvent {
@@ -54,9 +69,13 @@ final class DashboardLoading extends DashboardState {
 }
 
 final class DashboardData extends DashboardState {
-  const DashboardData(this.appointments);
+  const DashboardData(this.appointments, {required this.staff});
   final List<AppointmentEntity> appointments;
-  @override List<Object?> get props => [appointments];
+
+  /// Giriş yapmış personel (blok işaretleme bu kişi adına yapılır).
+  final StaffEntity staff;
+
+  @override List<Object?> get props => [appointments, staff];
 }
 
 final class DashboardError extends DashboardState {
@@ -71,8 +90,11 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
     this._getTodaysAppointments,
     this._updateStatus,
     this._blockSlot,
+    this._staffRepository,
   ) : super(const DashboardInitial()) {
     on<DashboardLoaded>(_onLoad);
+    on<DashboardRefreshed>(_onRefresh);
+    on<_DashboardUpdated>(_onUpdated);
     on<AppointmentStatusUpdated>(_onStatusUpdated);
     on<SlotBlocked>(_onSlotBlocked);
   }
@@ -80,7 +102,9 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
   final GetTodaysAppointments _getTodaysAppointments;
   final UpdateAppointmentStatus _updateStatus;
   final BlockSlot _blockSlot;
+  final IStaffRepository _staffRepository;
 
+  StaffEntity? _staff;
   StreamSubscription<List<AppointmentEntity>>? _subscription;
 
   Future<void> _onLoad(
@@ -88,18 +112,44 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
   ) async {
     emit(const DashboardLoading());
     try {
-      final appointments = await _getTodaysAppointments();
-      emit(DashboardData(appointments));
+      _staff ??= await _staffRepository.getCurrentStaff();
+      final staff = _staff;
+      if (staff == null) {
+        emit(const DashboardError(AppStrings.notAuthorized));
+        return;
+      }
 
-      // Start realtime stream
-      await emit.forEach(
-        _getTodaysAppointments.watch(),
-        onData: (appts) => DashboardData(appts),
-        onError: (e, _) => DashboardError(e.toString()),
-      );
+      final appointments = await _getTodaysAppointments();
+      emit(DashboardData(appointments, staff: staff));
+
+      // Canlı akış yalnızca bir kez açılır; tekrar yüklemeler yeni abonelik açmaz.
+      _subscription ??= _getTodaysAppointments.watch().listen(
+            (appts) => add(_DashboardUpdated(appts)),
+            onError: (_) {/* bağlantı kopması listeyi bozmasın */},
+          );
     } catch (e) {
       emit(DashboardError(e.toString()));
     }
+  }
+
+  Future<void> _onRefresh(
+    DashboardRefreshed event, Emitter<DashboardState> emit,
+  ) async {
+    final staff = _staff;
+    if (staff == null) {
+      add(const DashboardLoaded());
+      return;
+    }
+    try {
+      emit(DashboardData(await _getTodaysAppointments(), staff: staff));
+    } catch (e) {
+      emit(DashboardError(e.toString()));
+    }
+  }
+
+  void _onUpdated(_DashboardUpdated event, Emitter<DashboardState> emit) {
+    final staff = _staff;
+    if (staff != null) emit(DashboardData(event.appointments, staff: staff));
   }
 
   Future<void> _onStatusUpdated(
@@ -111,8 +161,7 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
         appointmentId: event.appointmentId,
         status: event.status,
       ));
-      // Reload
-      add(const DashboardLoaded());
+      add(const DashboardRefreshed());
     } catch (e) {
       emit(DashboardError(e.toString()));
     }
