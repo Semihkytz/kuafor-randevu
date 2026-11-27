@@ -1,5 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kuafor_app/core/constants/app_strings.dart';
 import 'package:kuafor_app/features/appointment/domain/entities/appointment_entity.dart';
 import 'package:kuafor_app/features/dashboard/domain/repositories/i_dashboard_repository.dart';
 import 'package:kuafor_app/features/dashboard/domain/usecases/block_slot.dart';
@@ -48,7 +47,7 @@ void main() {
       bloc.stream,
       emitsInOrder([
         const DashboardLoading(),
-        const DashboardError(AppStrings.notAuthorized),
+        const DashboardNoSalon(),
       ]),
     );
     verifyNever(() => repo.getTodaysAppointments());

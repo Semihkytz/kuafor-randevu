@@ -144,6 +144,16 @@ class _LoginScreenState extends State<LoginScreen> {
                         isLoading: _loading,
                         onPressed: _submit,
                       ),
+                      const SizedBox(height: 8),
+                      TextButton(
+                        onPressed: () => context.go(Uri(
+                          path: '/kayit',
+                          queryParameters: widget.redirectTo == null
+                              ? null
+                              : {'from': widget.redirectTo},
+                        ).toString()),
+                        child: const Text(AppStrings.noAccount),
+                      ),
                     ],
                   ),
                 ),

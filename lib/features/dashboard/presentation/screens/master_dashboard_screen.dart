@@ -90,6 +90,33 @@ class _DashboardView extends StatelessWidget {
             );
           }
 
+          if (state is DashboardNoSalon) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(32),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.add_business_outlined,
+                        color: AppColors.primary, size: 56),
+                    const SizedBox(height: 16),
+                    const Text(
+                      AppStrings.noSalonYet,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: AppColors.textSecondary),
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton.icon(
+                      onPressed: () => context.go('/salon-kur'),
+                      icon: const Icon(Icons.storefront),
+                      label: const Text(AppStrings.setupSalon),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+
           if (state is DashboardError) {
             return Center(
               child: Column(

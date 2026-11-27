@@ -10,14 +10,18 @@ import '../../features/admin/presentation/screens/admin_home_screen.dart';
 import '../../features/admin/presentation/screens/admin_shell.dart';
 import '../../features/appointment/presentation/screens/booking_screen.dart';
 import '../../features/auth/presentation/screens/login_screen.dart';
+import '../../features/auth/presentation/screens/sign_up_screen.dart';
 import '../../features/catalog/presentation/bloc/catalog_admin_cubit.dart';
 import '../../features/catalog/presentation/screens/catalog_admin_screen.dart';
 import '../../features/catalog/presentation/screens/catalog_screen.dart';
 import '../../features/dashboard/presentation/screens/master_dashboard_screen.dart';
 import '../../features/salon/domain/repositories/i_salon_repository.dart';
 import '../../features/salon/domain/services/salon_availability.dart';
+import '../../features/salon/presentation/bloc/owner_salon_cubit.dart';
 import '../../features/salon/presentation/bloc/salon_discovery_cubit.dart';
 import '../../features/salon/presentation/screens/salon_discovery_screen.dart';
+import '../../features/salon/presentation/screens/salon_settings_screen.dart';
+import '../../features/salon/presentation/screens/salon_setup_screen.dart';
 import '../../features/salon/presentation/widgets/salon_gate.dart';
 import '../../features/service/presentation/bloc/service_admin_cubit.dart';
 import '../../features/service/presentation/screens/service_admin_screen.dart';
@@ -31,7 +35,10 @@ import 'salon_paths.dart';
 
 /// Personel oturumu gerektiren yollar. `/admin` için ayrıca yönetici yetkisi
 /// gerekir; onu panel açılırken [AdminShell] kontrol eder.
-const _protectedPrefixes = ['/dashboard', '/admin'];
+const _protectedPrefixes = ['/dashboard', '/admin', '/salon-kur'];
+
+/// Salonunu ekle akışının başlangıcı (giriş gerekir).
+const salonSetupPath = '/salon-kur';
 
 /// Saf yönlendirme kararı — test edilebilir olması için ayrı tutuldu.
 String? authRedirect({required Uri uri, required bool isLoggedIn}) {
@@ -44,7 +51,7 @@ String? authRedirect({required Uri uri, required bool isLoggedIn}) {
     return Uri(path: '/login', queryParameters: {'from': uri.toString()})
         .toString();
   }
-  if (path == '/login' && isLoggedIn) {
+  if ((path == '/login' || path == '/kayit') && isLoggedIn) {
     // Giriş anında router login sayfasından kendisi yönlendirir; istenen
     // sayfa burada da korunmalı.
     return safeRedirectTarget(uri.queryParameters['from']);
@@ -62,7 +69,9 @@ String safeRedirectTarget(String? target) {
     return '/dashboard';
   }
   final uri = Uri.tryParse(target);
-  if (uri == null || uri.path == '/login') return '/dashboard';
+  if (uri == null || uri.path == '/login' || uri.path == '/kayit') {
+    return '/dashboard';
+  }
   return target;
 }
 
@@ -104,6 +113,7 @@ class AppRouter {
               AppStrings.callFailed,
             ),
             onStaffLogin: () => context.go('/dashboard'),
+            onAddSalon: () => context.go(salonSetupPath),
           ),
         ),
       ),
@@ -165,6 +175,35 @@ class AppRouter {
             LoginScreen(redirectTo: state.uri.queryParameters['from']),
       ),
 
+      /// Berber hesabı oluşturma; ardından salon kurulumu.
+      GoRoute(
+        path: '/kayit',
+        name: 'sign-up',
+        builder: (context, state) {
+          final from = state.uri.queryParameters['from'] ?? salonSetupPath;
+          return SignUpScreen(
+            onSignedUp: () => context.go(safeRedirectTarget(from)),
+            onLogin: () => context.go(
+              Uri(path: '/login', queryParameters: {'from': from}).toString(),
+            ),
+            onBack: () => context.go('/'),
+          );
+        },
+      ),
+
+      /// Salonunu kur (oturum gerekli; salonu olan panele geçer).
+      GoRoute(
+        path: salonSetupPath,
+        name: 'salon-setup',
+        builder: (context, state) => BlocProvider(
+          create: (_) => sl<OwnerSalonCubit>()..load(),
+          child: SalonSetupScreen(
+            onDone: () => context.go(AdminSection.salon.path),
+            onBack: () => context.go('/'),
+          ),
+        ),
+      ),
+
       /// Eski PIN bağlantıları için geriye dönük uyumluluk
       GoRoute(path: '/pin', redirect: (_, __) => '/login'),
 
@@ -184,6 +223,18 @@ class AppRouter {
           AdminSection.home,
           (context) => AdminHomeScreen(
             onSelect: (section) => context.go(section.path),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: AdminSection.salon.path,
+        name: 'admin-salon',
+        builder: (context, state) => _adminPage(
+          context,
+          AdminSection.salon,
+          (_) => BlocProvider(
+            create: (_) => sl<OwnerSalonCubit>()..load(),
+            child: const SalonSettingsScreen(),
           ),
         ),
       ),

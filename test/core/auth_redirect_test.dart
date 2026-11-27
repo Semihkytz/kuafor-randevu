@@ -63,6 +63,27 @@ void main() {
       expect(authRedirect(uri: Uri.parse(login), isLoggedIn: true),
           '/admin/services');
     });
+
+    test('salon kurulumu giriş ister, kayıt sayfası istemez', () {
+      expect(authRedirect(uri: Uri.parse('/salon-kur'), isLoggedIn: false),
+          '/login?from=%2Fsalon-kur');
+      expect(authRedirect(uri: Uri.parse('/salon-kur'), isLoggedIn: true),
+          isNull);
+      expect(authRedirect(uri: Uri.parse('/kayit'), isLoggedIn: false),
+          isNull);
+    });
+
+    test('giriş yapmışken kayıt sayfası istenen yere geçer', () {
+      expect(
+        authRedirect(
+          uri: Uri.parse('/kayit?from=%2Fsalon-kur'),
+          isLoggedIn: true,
+        ),
+        '/salon-kur',
+      );
+      expect(authRedirect(uri: Uri.parse('/kayit'), isLoggedIn: true),
+          '/dashboard');
+    });
   });
 
   group('safeRedirectTarget', () {
@@ -80,6 +101,7 @@ void main() {
         r'/\example.com',
         '/login',
         '/login?from=%2Fadmin',
+        '/kayit',
       ]) {
         expect(safeRedirectTarget(target), '/dashboard', reason: '$target');
       }

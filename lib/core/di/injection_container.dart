@@ -26,9 +26,12 @@ import '../../features/dashboard/domain/usecases/get_todays_appointments.dart';
 import '../../features/dashboard/domain/usecases/update_appointment_status.dart';
 import '../../features/dashboard/presentation/bloc/dashboard_bloc.dart';
 import '../../features/salon/data/location/location_service.dart';
+import '../../features/salon/data/repositories/owner_salon_repository_impl.dart';
 import '../../features/salon/data/repositories/salon_repository_impl.dart';
+import '../../features/salon/domain/repositories/i_owner_salon_repository.dart';
 import '../../features/salon/domain/repositories/i_salon_repository.dart';
 import '../../features/salon/domain/services/i_location_service.dart';
+import '../../features/salon/presentation/bloc/owner_salon_cubit.dart';
 import '../../features/salon/presentation/bloc/salon_discovery_cubit.dart';
 import '../../features/service/presentation/bloc/service_list_cubit.dart';
 import '../../features/service/data/repositories/service_admin_repository_impl.dart';
@@ -81,6 +84,9 @@ Future<void> initDependencies() async {
   sl.registerLazySingleton<ISalonRepository>(
     () => SalonRepositoryImpl(sl()),
   );
+  sl.registerLazySingleton<IOwnerSalonRepository>(
+    () => OwnerSalonRepositoryImpl(sl()),
+  );
   sl.registerLazySingleton<IServiceAdminRepository>(
     () => ServiceAdminRepositoryImpl(sl()),
   );
@@ -125,6 +131,7 @@ Future<void> initDependencies() async {
     (salonId, _) => ServiceListCubit(sl(), salonId),
   );
   sl.registerFactory(() => SalonDiscoveryCubit(sl(), sl()));
+  sl.registerFactory(() => OwnerSalonCubit(sl(), sl()));
   sl.registerFactory(() => DashboardBloc(sl(), sl(), sl(), sl()));
   sl.registerFactory(() => AdminAccessCubit(sl()));
   sl.registerFactory(() => ServiceAdminCubit(sl()));

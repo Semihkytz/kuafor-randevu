@@ -8,6 +8,7 @@ import '../bloc/admin_access_cubit.dart';
 /// Panel bölümleri. Menü ve ana sayfa kartları bu listeden üretilir.
 enum AdminSection {
   home('/admin', AppStrings.adminHome, Icons.dashboard_outlined),
+  salon('/admin/salon', AppStrings.salonSection, Icons.storefront_outlined),
   services('/admin/services', AppStrings.services, Icons.content_cut),
   staff('/admin/staff', AppStrings.staffSection, Icons.people_outline),
   catalog(

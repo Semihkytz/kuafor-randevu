@@ -17,7 +17,11 @@ class SalonDiscoveryScreen extends StatefulWidget {
     required this.onStaffLogin,
     this.onDirections,
     this.onCall,
+    this.onAddSalon,
   });
+
+  /// Berber: "Salonunu ekle"; null ise düğme gösterilmez.
+  final VoidCallback? onAddSalon;
 
   /// Salon sayfası.
   final void Function(SalonEntity) onSelect;
@@ -52,6 +56,12 @@ class _SalonDiscoveryScreenState extends State<SalonDiscoveryScreen> {
       appBar: AppBar(
         title: const Text(AppStrings.findBarber),
         actions: [
+          if (widget.onAddSalon != null)
+            IconButton(
+              icon: const Icon(Icons.add_business_outlined),
+              tooltip: AppStrings.addYourSalon,
+              onPressed: widget.onAddSalon,
+            ),
           IconButton(
             icon: const Icon(Icons.manage_accounts_outlined),
             tooltip: AppStrings.barberLogin,

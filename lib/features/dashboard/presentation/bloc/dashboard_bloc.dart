@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import '../../../../core/constants/app_strings.dart';
 import '../../../appointment/domain/entities/appointment_entity.dart';
 import '../../../staff/domain/entities/staff_entity.dart';
 import '../../../staff/domain/repositories/i_staff_repository.dart';
@@ -78,6 +77,12 @@ final class DashboardData extends DashboardState {
   @override List<Object?> get props => [appointments, staff];
 }
 
+/// Giriş yapmış ama bir salona bağlı personel değil (yeni berber hesabı):
+/// salon kurulumu önerilir.
+final class DashboardNoSalon extends DashboardState {
+  const DashboardNoSalon();
+}
+
 final class DashboardError extends DashboardState {
   const DashboardError(this.message);
   final String message;
@@ -115,7 +120,7 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
       _staff ??= await _staffRepository.getCurrentStaff();
       final staff = _staff;
       if (staff == null) {
-        emit(const DashboardError(AppStrings.notAuthorized));
+        emit(const DashboardNoSalon());
         return;
       }
 

@@ -6,7 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kuafor_app/core/constants/app_strings.dart';
 import 'package:kuafor_app/core/theme/app_theme.dart';
 import 'package:kuafor_app/core/utils/locale_setup.dart';
-import 'package:kuafor_app/features/appointment/presentation/bloc/appointment_bloc.dart';
 import 'package:kuafor_app/features/appointment/presentation/screens/booking_screen.dart';
 import 'package:kuafor_app/features/service/domain/usecases/get_services.dart';
 import 'package:kuafor_app/features/service/presentation/bloc/service_list_cubit.dart';

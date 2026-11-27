@@ -74,6 +74,57 @@ class AppStrings {
   static const callSalon = 'Ara';
   static const callFailed = 'Arama başlatılamadı.';
   static const osmAttribution = '© OpenStreetMap katkıcıları';
+
+  // Salonunu ekle
+  static const addYourSalon = 'Salonunu ekle';
+  static const signUp = 'Hesap Oluştur';
+  static const signUpTitle = 'Berber hesabı oluştur';
+  static const signUpHint =
+      'Salonunu ücretsiz ekle, müşterilerin boş saatini görüp randevu alsın.';
+  static const passwordRepeat = 'Şifre (tekrar)';
+  static const passwordTooShort = 'Şifre en az 8 karakter olmalı';
+  static const passwordMismatch = 'Şifreler aynı değil';
+  static const signUpFailed = 'Hesap oluşturulamadı. Bu e-posta kayıtlı olabilir.';
+  static const confirmEmail =
+      'E-postana bir onay bağlantısı gönderdik. Bağlantıya tıkla, sonra giriş yap.';
+  static const haveAccount = 'Hesabın var mı? Giriş yap';
+  static const noAccount = 'Hesabın yok mu? Salonunu ekle';
+  static const setupTitle = 'Salonunu kur';
+  static const setupHint =
+      'Salonun önce taslak olarak açılır. Hizmetlerini ekleyip yayına başvurduğunda '
+      'onaydan sonra müşteriler görür.';
+  static const salonName = 'Salon adı';
+  static const ownerName = 'Adın (usta)';
+  static const city = 'İl';
+  static const district = 'İlçe';
+  static const address = 'Adres';
+  static const salonPhone = 'Salon telefonu';
+  static const workStart = 'Açılış';
+  static const workEnd = 'Kapanış';
+  static const salonLocation = 'Salon konumu';
+  static const useCurrentLocation = 'Salondayım, konumumu kullan';
+  static const locationSet = 'Konum kayıtlı';
+  static const locationMissing = 'Konum yok: müşteriler uzaklığı göremez.';
+  static const locationSaved = 'Konum alındı. Kaydetmeyi unutma.';
+  static const createSalon = 'Salonu Kur';
+  static const salonCreated = 'Salonun kuruldu. Şimdi hizmetlerini ekle.';
+  static const salonAlreadyHas = 'Bu hesabın zaten bir salonu var.';
+  static const goToPanel = 'Yönetim paneline git';
+  static const salonSection = 'Salon';
+  static const salonSaved = 'Salon bilgileri kaydedildi.';
+  static const salonLoadFailed = 'Salon bilgileri yüklenemedi.';
+  static const adminSaveFailed = 'Kaydedilemedi. Tekrar deneyin.';
+  static const statusDraft = 'Taslak: müşteriler göremez';
+  static const statusPending = 'Onay bekliyor';
+  static const statusPublished = 'Yayında';
+  static const requestPublish = 'Yayına almak için başvur';
+  static const publishNeeds =
+      'Gerekenler: en az bir hizmet, aktif usta ve salon konumu.';
+  static const publishRequested =
+      'Başvurun alındı. Onaylanınca salonun listede görünecek.';
+  static const salonAlreadyPublished = 'Salonun zaten yayında.';
+  static const noSalonYet = 'Bu hesaba bağlı bir salon yok.';
+  static const setupSalon = 'Salonunu kur';
   static const noSalons = 'Henüz yayında salon yok.';
   static const noSalonsMatch = 'Aramanıza uyan salon yok.';
   static const salonsFailed =
