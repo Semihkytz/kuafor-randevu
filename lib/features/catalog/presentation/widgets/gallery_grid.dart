@@ -9,10 +9,14 @@ class GalleryGrid extends StatelessWidget {
   const GalleryGrid({
     super.key,
     required this.items,
+    this.selectedId,
     this.onItemTap,
   });
 
   final List<CatalogItemEntity> items;
+
+  /// Müşterinin seçtiği model; çerçeve ve işaretle gösterilir.
+  final String? selectedId;
   final void Function(CatalogItemEntity)? onItemTap;
 
   @override
@@ -39,15 +43,24 @@ class GalleryGrid extends StatelessWidget {
       itemCount: items.length,
       itemBuilder: (context, index) {
         final item = items[index];
-        return _GalleryCard(item: item, onTap: () => onItemTap?.call(item));
+        return _GalleryCard(
+          item: item,
+          isSelected: item.id == selectedId,
+          onTap: () => onItemTap?.call(item),
+        );
       },
     );
   }
 }
 
 class _GalleryCard extends StatelessWidget {
-  const _GalleryCard({required this.item, this.onTap});
+  const _GalleryCard({
+    required this.item,
+    required this.isSelected,
+    this.onTap,
+  });
   final CatalogItemEntity item;
+  final bool isSelected;
   final VoidCallback? onTap;
 
   @override
@@ -59,6 +72,13 @@ class _GalleryCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(12),
           color: AppColors.bgCard,
         ),
+        // Çerçeve içeriğin üstüne çizilir; seçim kart boyutunu değiştirmez.
+        foregroundDecoration: isSelected
+            ? BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppColors.primary, width: 3),
+              )
+            : null,
         clipBehavior: Clip.hardEdge,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -101,15 +121,24 @@ class _GalleryCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    item.title,
-                    style: const TextStyle(
-                      color: AppColors.textPrimary,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 13,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          item.title,
+                          style: const TextStyle(
+                            color: AppColors.textPrimary,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 13,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      if (isSelected)
+                        const Icon(Icons.check_circle,
+                            color: AppColors.primary, size: 16),
+                    ],
                   ),
                   if (item.formattedPrice != null) ...
                     [

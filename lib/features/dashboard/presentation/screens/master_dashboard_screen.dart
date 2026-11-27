@@ -6,6 +6,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_strings.dart';
 import '../../../../core/di/injection_container.dart';
+import '../../../admin/presentation/bloc/admin_access_cubit.dart';
+import '../../../admin/presentation/screens/admin_shell.dart';
+import '../../../admin/presentation/widgets/admin_panel_button.dart';
 import '../../../appointment/domain/entities/appointment_entity.dart';
 import '../bloc/dashboard_bloc.dart';
 import '../widgets/appointment_card.dart';
@@ -51,6 +54,12 @@ class _DashboardView extends StatelessWidget {
           ],
         ),
         actions: [
+          BlocProvider(
+            create: (_) => sl<AdminAccessCubit>()..check(),
+            child: AdminPanelButton(
+              onPressed: () => context.go(AdminSection.home.path),
+            ),
+          ),
           IconButton(
             icon: const Icon(Icons.refresh_outlined),
             onPressed: () =>

@@ -1,4 +1,7 @@
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../../core/constants/app_strings.dart';
+import '../../../../core/errors/failures.dart';
 import '../models/appointment_model.dart';
 import '../../domain/services/slot_calculator.dart';
 
@@ -56,16 +59,11 @@ class SupabaseAppointmentDataSource implements AppointmentDataSource {
     required String staffId,
     required DateTime date,
   }) async {
-    // day_of_week: 1=Monday, 7=Sunday (matching PostgreSQL ISODOW)
-    final dayOfWeek = _isoDayOfWeek(date);
-
-    final response = await _client
-        .from('breaks')
-        .select('start_time, end_time')
-        .eq('staff_id', staffId)
-        .or(
-          'day_of_week.eq.$dayOfWeek,break_date.eq.${date.toIso8601String().substring(0, 10)}',
-        );
+    // Haftalık ve o güne özel molaları sunucu seçer (`008_salons.sql`).
+    final response = await _client.rpc('get_staff_breaks', params: {
+      'p_staff_id': staffId,
+      'p_date': date.toIso8601String().substring(0, 10),
+    });
 
     return (response as List)
         .map((e) {
@@ -91,17 +89,40 @@ class SupabaseAppointmentDataSource implements AppointmentDataSource {
   ) async {
     // Randevu + segmentler tek transaction'da, sunucu tarafında doğrulanarak
     // oluşturulur. Fiyat sunucuda services tablosundan alınır.
-    final response = await _client.rpc('book_appointment', params: {
-      'p_service_id': appointmentData['service_id'],
-      'p_customer_name': appointmentData['customer_name'],
-      'p_customer_phone': appointmentData['customer_phone'],
-      'p_notes': appointmentData['notes'],
-      'p_segments': segmentsData,
-    });
+    final Object? response;
+    try {
+      response = await _client.rpc('book_appointment', params: {
+        'p_service_id': appointmentData['service_id'],
+        'p_customer_name': appointmentData['customer_name'],
+        'p_customer_phone': appointmentData['customer_phone'],
+        'p_notes': appointmentData['notes'],
+        'p_segments': segmentsData,
+      });
+    } on PostgrestException catch (error) {
+      throw bookingFailure(error);
+    }
 
     return AppointmentModel.fromJson(
       Map<String, dynamic>.from(response as Map),
     );
+  }
+
+  /// `book_appointment()` mesajlarından saatin artık alınamadığını bildirenler.
+  static const _slotMessages = {
+    'Bu saat dolu, lütfen başka saat seçin',
+    'Geçmiş bir saate randevu alınamaz',
+    'Mesai saatleri dışında',
+  };
+
+  /// Veritabanı hatasını müşteriye gösterilebilecek hataya çevirir.
+  /// `P0001`: fonksiyonun kendi Türkçe mesajı; `23P01`: çakışma kısıtı.
+  @visibleForTesting
+  static Failure bookingFailure(PostgrestException error) {
+    if (error.code == '23P01' || _slotMessages.contains(error.message)) {
+      return const SlotConflictFailure();
+    }
+    if (error.code == 'P0001') return ValidationFailure(error.message);
+    return const ServerFailure(AppStrings.errorBooking);
   }
 
   @override
@@ -115,10 +136,5 @@ class SupabaseAppointmentDataSource implements AppointmentDataSource {
   @override
   Future<void> insertBlockedSlot(Map<String, dynamic> data) async {
     await _client.from('blocked_slots').insert(data);
-  }
-
-  int _isoDayOfWeek(DateTime date) {
-    // Dart weekday: 1=Mon, 7=Sun — matches PostgreSQL ISODOW
-    return date.weekday;
   }
 }

@@ -2,57 +2,75 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:table_calendar/table_calendar.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_strings.dart';
 import '../../../../core/di/injection_container.dart';
-import '../../../service/data/repositories/service_repository_impl.dart';
+import '../../../../shared/widgets/load_error.dart';
 import '../../../service/domain/entities/service_entity.dart';
+import '../../../service/presentation/bloc/service_list_cubit.dart';
 import '../bloc/appointment_bloc.dart';
 import '../widgets/service_selector.dart';
 import '../widgets/slot_grid.dart';
 
 class BookingScreen extends StatelessWidget {
-  const BookingScreen({super.key, this.preselectedServiceId});
-  final String? preselectedServiceId;
+  const BookingScreen({
+    super.key,
+    required this.salonId,
+    required this.homePath,
+    this.styleName,
+    this.initialDate,
+  });
+
+  final String salonId;
+
+  /// Takvimde önceden seçili gün (listedeki ilk boş saatin günü).
+  final DateTime? initialDate;
+
+  /// Salon sayfası: ilk adımdan geri ve randevu sonrası dönülür.
+  final String homePath;
+
+  /// Katalogdan seçilen model.
+  final String? styleName;
 
   @override
   Widget build(BuildContext context) {
-    return BlocProvider(
-      create: (_) => sl<AppointmentBloc>(),
-      child: _BookingView(preselectedServiceId: preselectedServiceId),
+    return MultiBlocProvider(
+      providers: [
+        BlocProvider(
+          create: (_) =>
+              sl<AppointmentBloc>(
+            param1: salonId,
+            param2: (styleName: styleName, date: initialDate),
+          ),
+        ),
+        BlocProvider(
+          create: (_) => sl<ServiceListCubit>(param1: salonId)..load(),
+        ),
+      ],
+      child: BookingView(
+        onExit: () =>
+            context.canPop() ? context.pop() : context.go(homePath),
+        onDone: () => context.go(homePath),
+      ),
     );
   }
 }
 
-class _BookingView extends StatefulWidget {
-  const _BookingView({this.preselectedServiceId});
-  final String? preselectedServiceId;
+/// Randevu adımları. [AppointmentBloc] ve [ServiceListCubit] ister.
+class BookingView extends StatefulWidget {
+  const BookingView({super.key, required this.onExit, required this.onDone});
+
+  final VoidCallback onExit;
+  final VoidCallback onDone;
 
   @override
-  State<_BookingView> createState() => _BookingViewState();
+  State<BookingView> createState() => _BookingViewState();
 }
 
-class _BookingViewState extends State<_BookingView> {
-  List<ServiceEntity> _services = [];
-  DateTime _focusedDay = DateTime.now();
+class _BookingViewState extends State<BookingView> {
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
-
-  @override
-  void initState() {
-    super.initState();
-    _loadServices();
-  }
-
-  Future<void> _loadServices() async {
-    try {
-      final repo = ServiceRepositoryImpl(Supabase.instance.client);
-      final services = await repo.getServices();
-      setState(() => _services = services.cast<ServiceEntity>());
-    } catch (_) {}
-  }
 
   @override
   void dispose() {
@@ -61,18 +79,31 @@ class _BookingViewState extends State<_BookingView> {
     super.dispose();
   }
 
+  void _goBack(AppointmentInProgress state) {
+    if (state.step == 0) {
+      widget.onExit();
+    } else {
+      context.read<AppointmentBloc>().add(const StepBack());
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return BlocConsumer<AppointmentBloc, AppointmentState>(
+      listenWhen: (previous, current) =>
+          current is AppointmentInProgress &&
+          current.errorMessage != null &&
+          (previous is! AppointmentInProgress ||
+              previous.errorMessage != current.errorMessage),
       listener: (context, state) {
-        if (state is AppointmentFailure) {
-          ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
             SnackBar(
-              content: Text(state.message),
+              content: Text((state as AppointmentInProgress).errorMessage!),
               backgroundColor: AppColors.statusCancelled,
             ),
           );
-        }
       },
       builder: (context, state) {
         if (state is AppointmentSuccess) {
@@ -80,42 +111,39 @@ class _BookingViewState extends State<_BookingView> {
             customerName: state.appointment.customerName,
             serviceName: state.appointment.serviceName,
             startsAt: state.appointment.startsAt,
+            onDone: widget.onDone,
           );
         }
 
-        final inProgress = state is AppointmentInProgress
-            ? state
-            : const AppointmentInProgress();
+        final inProgress = state as AppointmentInProgress;
         final step = inProgress.step;
 
-        return Scaffold(
-          backgroundColor: AppColors.bgDark,
-          appBar: AppBar(
-            leading: BackButton(
-              onPressed: () {
-                if (step > 0 && state is AppointmentInProgress) {
-                  // Go back a step
-                  context.read<AppointmentBloc>().add(const AppointmentReset());
-                } else {
-                  context.pop();
-                }
-              },
-            ),
-            title: Text(_stepTitle(step)),
-            bottom: PreferredSize(
-              preferredSize: const Size.fromHeight(4),
-              child: LinearProgressIndicator(
-                value: (step + 1) / 5,
-                backgroundColor: AppColors.divider,
-                color: AppColors.primary,
+        // Cihazın geri hareketi de ekrandaki düğme gibi bir adım geri gider.
+        return PopScope(
+          canPop: step == 0,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop) _goBack(inProgress);
+          },
+          child: Scaffold(
+            backgroundColor: AppColors.bgDark,
+            appBar: AppBar(
+              leading: BackButton(onPressed: () => _goBack(inProgress)),
+              title: Text(_stepTitle(step)),
+              bottom: PreferredSize(
+                preferredSize: const Size.fromHeight(4),
+                child: LinearProgressIndicator(
+                  value: (step + 1) / 5,
+                  backgroundColor: AppColors.divider,
+                  color: AppColors.primary,
+                ),
               ),
             ),
-          ),
-          body: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 300),
-            child: KeyedSubtree(
-              key: ValueKey(step),
-              child: _buildStep(context, state, inProgress),
+            body: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 300),
+              child: KeyedSubtree(
+                key: ValueKey(step),
+                child: _buildStep(context, inProgress),
+              ),
             ),
           ),
         );
@@ -123,39 +151,38 @@ class _BookingViewState extends State<_BookingView> {
     );
   }
 
-  Widget _buildStep(
-    BuildContext context,
-    AppointmentState state,
-    AppointmentInProgress inProgress,
-  ) {
-    switch (inProgress.step) {
+  Widget _buildStep(BuildContext context, AppointmentInProgress state) {
+    final bloc = context.read<AppointmentBloc>();
+    switch (state.step) {
       case 0:
-        return ServiceSelector(
-          services: _services,
-          selected: inProgress.service,
-          onSelect: (svc) =>
-              context.read<AppointmentBloc>().add(ServiceSelected(svc)),
+        return _ServiceStep(
+          selected: state.service,
+          onSelect: (service) => bloc.add(ServiceSelected(service)),
         );
 
       case 1:
         return _DatePickerStep(
-          focusedDay: _focusedDay,
-          onDaySelected: (day) {
-            setState(() => _focusedDay = day);
-            context.read<AppointmentBloc>().add(DateSelected(day));
-          },
+          selectedDay: state.date,
+          onDaySelected: (day) => bloc.add(DateSelected(day)),
         );
 
       case 2:
-        return inProgress.slotsLoading
-            ? const Center(
-                child: CircularProgressIndicator(color: AppColors.primary))
-            : SlotGrid(
-                slots: inProgress.slots,
-                selected: inProgress.slot,
-                onSlotSelected: (slot) =>
-                    context.read<AppointmentBloc>().add(SlotSelected(slot)),
-              );
+        if (state.slotsLoading) {
+          return const Center(
+            child: CircularProgressIndicator(color: AppColors.primary),
+          );
+        }
+        if (state.slots.isEmpty && state.errorMessage != null) {
+          return LoadError(
+            message: state.errorMessage!,
+            onRetry: () => bloc.add(DateSelected(state.date!)),
+          );
+        }
+        return SlotGrid(
+          slots: state.slots,
+          selected: state.slot,
+          onSlotSelected: (slot) => bloc.add(SlotSelected(slot)),
+        );
 
       case 3:
         return _CustomerInfoStep(
@@ -163,34 +190,25 @@ class _BookingViewState extends State<_BookingView> {
           phoneController: _phoneController,
           onNext: () {
             final name = _nameController.text.trim();
+            final phone = _phoneController.text.trim();
             if (name.isEmpty) {
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Lütfen adınızı girin')),
+                const SnackBar(content: Text(AppStrings.nameRequired)),
               );
               return;
             }
-            context.read<AppointmentBloc>().add(CustomerInfoSubmitted(
+            bloc.add(CustomerInfoSubmitted(
               name: name,
-              phone: _phoneController.text.trim().isEmpty
-                  ? null
-                  : _phoneController.text.trim(),
+              phone: phone.isEmpty ? null : phone,
             ));
           },
         );
 
-      case 4:
-        return _ConfirmStep(
-          state: inProgress,
-          onConfirm: () {
-            context
-                .read<AppointmentBloc>()
-                .add(const AppointmentSubmitted());
-          },
-          isSubmitting: state is AppointmentSubmitting,
-        );
-
       default:
-        return const SizedBox.shrink();
+        return _ConfirmStep(
+          state: state,
+          onConfirm: () => bloc.add(const AppointmentSubmitted()),
+        );
     }
   }
 
@@ -208,50 +226,99 @@ class _BookingViewState extends State<_BookingView> {
 
 // ── Step Widgets ──────────────────────────────────────────────────────────────
 
+class _ServiceStep extends StatelessWidget {
+  const _ServiceStep({required this.selected, required this.onSelect});
+
+  final ServiceEntity? selected;
+  final void Function(ServiceEntity) onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocBuilder<ServiceListCubit, ServiceListState>(
+      builder: (context, state) => switch (state) {
+        ServiceListLoading() => const Center(
+            child: CircularProgressIndicator(color: AppColors.primary),
+          ),
+        ServiceListError() => LoadError(
+            message: AppStrings.servicesFailed,
+            onRetry: () => context.read<ServiceListCubit>().load(),
+          ),
+        ServiceListLoaded(:final services) when services.isEmpty =>
+          const Center(
+            child: Text(
+              AppStrings.noBookableServices,
+              style: TextStyle(color: AppColors.textMuted),
+            ),
+          ),
+        ServiceListLoaded(:final services) => ServiceSelector(
+            services: services,
+            selected: selected,
+            onSelect: onSelect,
+          ),
+      },
+    );
+  }
+}
+
 class _DatePickerStep extends StatelessWidget {
   const _DatePickerStep({
-    required this.focusedDay,
+    required this.selectedDay,
     required this.onDaySelected,
   });
 
-  final DateTime focusedDay;
+  final DateTime? selectedDay;
   final void Function(DateTime) onDaySelected;
 
   @override
   Widget build(BuildContext context) {
-    return TableCalendar(
-      firstDay: DateTime.now(),
-      lastDay: DateTime.now().add(const Duration(days: 60)),
-      focusedDay: focusedDay,
-      calendarStyle: const CalendarStyle(
-        todayDecoration: BoxDecoration(
-          color: AppColors.primaryDark,
-          shape: BoxShape.circle,
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final lastDay = today.add(const Duration(days: 60));
+    final selected = selectedDay;
+
+    return SingleChildScrollView(
+      child: TableCalendar(
+        locale: 'tr_TR',
+        startingDayOfWeek: StartingDayOfWeek.monday,
+        availableCalendarFormats: const {CalendarFormat.month: 'Ay'},
+        firstDay: today,
+        lastDay: lastDay,
+        focusedDay: selected == null || selected.isBefore(today)
+            ? today
+            : selected,
+        selectedDayPredicate: (day) =>
+            selected != null && isSameDay(day, selected),
+        calendarStyle: const CalendarStyle(
+          todayDecoration: BoxDecoration(
+            color: AppColors.primaryDark,
+            shape: BoxShape.circle,
+          ),
+          selectedDecoration: BoxDecoration(
+            color: AppColors.primary,
+            shape: BoxShape.circle,
+          ),
+          defaultTextStyle: TextStyle(color: AppColors.textPrimary),
+          weekendTextStyle: TextStyle(color: AppColors.textSecondary),
+          outsideTextStyle: TextStyle(color: AppColors.textMuted),
+          todayTextStyle: TextStyle(color: Colors.white),
+          selectedTextStyle:
+              TextStyle(color: Colors.black, fontWeight: FontWeight.bold),
         ),
-        selectedDecoration: BoxDecoration(
-          color: AppColors.primary,
-          shape: BoxShape.circle,
+        headerStyle: const HeaderStyle(
+          formatButtonVisible: false,
+          titleTextStyle: TextStyle(
+              color: AppColors.textPrimary, fontWeight: FontWeight.bold),
+          leftChevronIcon:
+              Icon(Icons.chevron_left, color: AppColors.textSecondary),
+          rightChevronIcon:
+              Icon(Icons.chevron_right, color: AppColors.textSecondary),
         ),
-        defaultTextStyle: TextStyle(color: AppColors.textPrimary),
-        weekendTextStyle: TextStyle(color: AppColors.textSecondary),
-        outsideTextStyle: TextStyle(color: AppColors.textMuted),
-        todayTextStyle: TextStyle(color: Colors.white),
-        selectedTextStyle: TextStyle(color: Colors.black, fontWeight: FontWeight.bold),
+        daysOfWeekStyle: const DaysOfWeekStyle(
+          weekdayStyle: TextStyle(color: AppColors.textMuted),
+          weekendStyle: TextStyle(color: AppColors.textMuted),
+        ),
+        onDaySelected: (day, _) => onDaySelected(day),
       ),
-      headerStyle: const HeaderStyle(
-        formatButtonVisible: false,
-        titleTextStyle: TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.bold),
-        leftChevronIcon: Icon(Icons.chevron_left, color: AppColors.textSecondary),
-        rightChevronIcon: Icon(Icons.chevron_right, color: AppColors.textSecondary),
-      ),
-      daysOfWeekStyle: const DaysOfWeekStyle(
-        weekdayStyle: TextStyle(color: AppColors.textMuted),
-        weekendStyle: TextStyle(color: AppColors.textMuted),
-      ),
-      enabledDayPredicate: (day) => day.isAfter(
-        DateTime.now().subtract(const Duration(days: 1)),
-      ),
-      onDaySelected: (selectedDay, focused) => onDaySelected(selectedDay),
     );
   }
 }
@@ -280,10 +347,12 @@ class _CustomerInfoStep extends StatelessWidget {
           TextFormField(
             controller: nameController,
             textCapitalization: TextCapitalization.words,
+            maxLength: 80,
             decoration: const InputDecoration(
               labelText: AppStrings.name,
               hintText: 'Adınız Soyadınız',
               prefixIcon: Icon(Icons.person_outline),
+              counterText: '',
             ),
             style: const TextStyle(color: AppColors.textPrimary),
           ),
@@ -291,17 +360,19 @@ class _CustomerInfoStep extends StatelessWidget {
           TextFormField(
             controller: phoneController,
             keyboardType: TextInputType.phone,
+            maxLength: 20,
             decoration: const InputDecoration(
               labelText: AppStrings.phone,
               hintText: '05xx xxx xx xx',
               prefixIcon: Icon(Icons.phone_outlined),
+              counterText: '',
             ),
             style: const TextStyle(color: AppColors.textPrimary),
           ),
           const SizedBox(height: 32),
           ElevatedButton(
             onPressed: onNext,
-            child: const Text('Devam Et'),
+            child: const Text(AppStrings.proceed),
           ),
         ],
       ),
@@ -310,15 +381,10 @@ class _CustomerInfoStep extends StatelessWidget {
 }
 
 class _ConfirmStep extends StatelessWidget {
-  const _ConfirmStep({
-    required this.state,
-    required this.onConfirm,
-    required this.isSubmitting,
-  });
+  const _ConfirmStep({required this.state, required this.onConfirm});
 
   final AppointmentInProgress state;
   final VoidCallback onConfirm;
-  final bool isSubmitting;
 
   @override
   Widget build(BuildContext context) {
@@ -334,6 +400,8 @@ class _ConfirmStep extends StatelessWidget {
           if (state.customerPhone != null)
             _SummaryRow(label: 'Telefon', value: state.customerPhone!),
           _SummaryRow(label: 'Hizmet', value: state.service?.name ?? ''),
+          if (state.styleName != null)
+            _SummaryRow(label: AppStrings.style, value: state.styleName!),
           _SummaryRow(
             label: 'Tarih & Saat',
             value: state.slot != null
@@ -351,14 +419,14 @@ class _ConfirmStep extends StatelessWidget {
           ),
           const SizedBox(height: 32),
           ElevatedButton(
-            onPressed: isSubmitting ? null : onConfirm,
-            child: isSubmitting
+            onPressed: state.isSubmitting ? null : onConfirm,
+            child: state.isSubmitting
                 ? const SizedBox(
                     height: 20,
                     width: 20,
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
-                      color: Colors.black,
+                      color: AppColors.primary,
                     ),
                   )
                 : const Text(AppStrings.bookAppointment),
@@ -385,15 +453,19 @@ class _SummaryRow extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(label, style: const TextStyle(color: AppColors.textSecondary)),
-          Text(
-            value,
-            style: TextStyle(
-              color: highlight ? AppColors.primary : AppColors.textPrimary,
-              fontWeight: highlight ? FontWeight.bold : FontWeight.normal,
-              fontSize: highlight ? 16 : 14,
+          const SizedBox(width: 16),
+          Expanded(
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: TextStyle(
+                color: highlight ? AppColors.primary : AppColors.textPrimary,
+                fontWeight: highlight ? FontWeight.bold : FontWeight.normal,
+                fontSize: highlight ? 16 : 14,
+              ),
             ),
           ),
         ],
@@ -407,11 +479,13 @@ class _SuccessScreen extends StatelessWidget {
     required this.customerName,
     required this.serviceName,
     required this.startsAt,
+    required this.onDone,
   });
 
   final String customerName;
   final String serviceName;
   final DateTime startsAt;
+  final VoidCallback onDone;
 
   @override
   Widget build(BuildContext context) {
@@ -420,7 +494,7 @@ class _SuccessScreen extends StatelessWidget {
       backgroundColor: AppColors.bgDark,
       body: SafeArea(
         child: Center(
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.all(32),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -446,8 +520,8 @@ class _SuccessScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 48),
                 ElevatedButton(
-                  onPressed: () => context.go('/'),
-                  child: const Text(AppStrings.goToHome),
+                  onPressed: onDone,
+                  child: const Text(AppStrings.backToSalon),
                 ),
               ],
             ),

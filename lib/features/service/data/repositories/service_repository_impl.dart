@@ -8,25 +8,12 @@ class ServiceRepositoryImpl implements IServiceRepository {
   final SupabaseClient _client;
 
   @override
-  Future<List<ServiceEntity>> getServices() async {
+  Future<List<ServiceEntity>> getServices(String salonId) async {
+    // Süzme ve sıralama sunucuda (`008_salons.sql`).
     final response = await _client
-        .from('services')
-        .select()
-        .eq('is_active', true)
-        .order('display_order');
+        .rpc('get_salon_services', params: {'p_salon_id': salonId});
     return (response as List)
         .map((e) => ServiceModel.fromJson(e as Map<String, dynamic>))
         .toList();
-  }
-
-  @override
-  Future<ServiceEntity?> getServiceById(String id) async {
-    final response = await _client
-        .from('services')
-        .select()
-        .eq('id', id)
-        .maybeSingle();
-    if (response == null) return null;
-    return ServiceModel.fromJson(response);
   }
 }

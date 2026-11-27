@@ -37,5 +37,7 @@ class StaffEntity extends Equatable {
   final bool isActive;
 
   @override
-  List<Object?> get props => [id, name, role, workingStart, workingEnd, isActive];
+  List<Object?> get props => [
+    id, name, role, phone, avatarUrl, workingStart, workingEnd, isActive,
+  ];
 }

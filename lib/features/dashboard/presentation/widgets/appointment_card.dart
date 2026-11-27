@@ -98,6 +98,16 @@ class AppointmentCard extends StatelessWidget {
                             fontSize: 12,
                           ),
                         ),
+                      // İstenen model gibi randevu notları.
+                      if (appointment.notes != null &&
+                          appointment.notes!.isNotEmpty)
+                        Text(
+                          appointment.notes!,
+                          style: const TextStyle(
+                            color: AppColors.accent,
+                            fontSize: 12,
+                          ),
+                        ),
                     ],
                   ),
                 ),

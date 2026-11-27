@@ -5,6 +5,7 @@ import 'core/di/injection_container.dart';
 import 'core/router/app_router.dart';
 import 'core/supabase/supabase_config.dart';
 import 'core/theme/app_theme.dart';
+import 'core/utils/locale_setup.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -22,6 +23,9 @@ void main() async {
       statusBarIconBrightness: Brightness.light,
     ),
   );
+
+  // Türkçe tarih biçimleri
+  await initLocales();
 
   // Initialize Supabase
   await SupabaseConfig.initialize();

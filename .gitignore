@@ -35,3 +35,6 @@ macos/Flutter/ephemeral/
 
 # Web
 lib/generated_plugin_registrant.dart
+
+# Asistan Ofisi raporları
+ofis-ciktilari/

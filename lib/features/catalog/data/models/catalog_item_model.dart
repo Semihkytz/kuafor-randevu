@@ -1,3 +1,4 @@
+import '../../domain/entities/catalog_item_draft.dart';
 import '../../domain/entities/catalog_item_entity.dart';
 
 class CatalogItemModel extends CatalogItemEntity {
@@ -24,6 +25,16 @@ class CatalogItemModel extends CatalogItemEntity {
       displayOrder: json['display_order'] as int? ?? 0,
     );
   }
+
+  /// Panelden ekleme ve düzenlemede gönderilen sütunlar. `id` bilerek yok:
+  /// veritabanı üretir.
+  static Map<String, dynamic> draftToJson(CatalogItemDraft draft) => {
+    'category': draft.category.name,
+    'title': draft.title,
+    'description': draft.description,
+    'image_url': draft.imageUrl,
+    'price': draft.price,
+  };
 
   Map<String, dynamic> toJson() => {
     'id': id,

@@ -1,6 +1,6 @@
 # ✂️ Kuaför — White-Label Randevu & Dijital Katalog Sistemi
 
-Butik kuaför/berber salonları için Flutter (mobil/web) + Supabase tabanlı; randevu yönetimi, personel takibi ve koltuk başı dijital katalog sistemi.
+Berberler için Flutter + Supabase uygulaması: müşteri en yakın berberi bulup randevu alır; her salon kendi hizmetini, personelini, kataloğunu ve randevularını yönetir. Şu an yalnız web hedefi var (`android/`, `ios/` klasörleri yok).
 
 ---
 
@@ -8,10 +8,12 @@ Butik kuaför/berber salonları için Flutter (mobil/web) + Supabase tabanlı; r
 
 | Modül | Açıklama |
 |-------|----------|
-| **Koltuk Başı Katalog** | `?koltuk=1` URL parametresiyle açılan NFC/QR uyumlu galeri |
+| **Berber Bul** | Konuma göre en yakın salonlar (kuş uçuşu) veya ad / il / ilçe araması |
+| **Koltuk Başı Katalog** | `/#/s/<salon>?koltuk=1` adresiyle açılan NFC/QR uyumlu galeri |
 | **Akıllı Randevu** | Çakışma önleyici slot algoritması (usta + çırak koordinasyonu) |
 | **Usta Dashboard** | Günlük akış ekranı, tek dokunuş durum güncelleme, realtime |
 | **Personel Girişi** | Supabase Auth (e-posta + şifre), dashboard yönlendirme korumalı |
+| **Yönetim Paneli** | Yöneticiye özel; hizmet, personel (mesai), mola ve katalog yönetimi |
 | **Supabase Storage** | Katalog görselleri için `catalog-images` bucket |
 
 ---
@@ -26,9 +28,11 @@ lib/
 │   ├── appointment/ → randevu alma akışı + slot algoritması
 │   ├── catalog/     → koltuk başı dijital katalog
 │   ├── dashboard/   → usta yönetim ekranı
-│   ├── service/     → hizmet listesi
-│   ├── staff/       → personel entity/model
-│   └── auth/        → personel girişi (Supabase Auth)
+│   ├── service/     → hizmet listesi + panelde hizmet yönetimi
+│   ├── staff/       → personel + panelde personel ve mola yönetimi
+│   ├── auth/        → personel girişi (Supabase Auth)
+│   ├── salon/       → berber bulma, konum, salon sayfası çözümleme
+│   └── admin/       → yönetim paneli kabuğu ve yetki kontrolü
 └── shared/         → AppButton, AppCard widget'ları
 ```
 
@@ -65,13 +69,41 @@ supabase/migrations/003_tighten_rls.sql
 # 4. Realtime yayını (dashboard canlı güncelleme)
 supabase/migrations/004_realtime_publication.sql
 
-# 5. Başlangıç verileri
+# 5. Admin yetkisi, yazma politikaları, veri kısıtları
+supabase/migrations/005_admin.sql
+
+# 6. Randevu doğrulaması (mola, "Dolu", birleşik hizmet) + personel hizmet okuması
+supabase/migrations/006_booking_validation.sql
+
+# 7. İptal edilen randevunun saati yeniden alınabilsin
+supabase/migrations/007_cancelled_segments.sql
+
+# 8. Çok salon: salonlar, salon bazlı yetki, müşteri fonksiyonları
+supabase/migrations/008_salons.sql
+
+# 9. Başlangıç verileri (tek salon varken ona yazılır)
 supabase/seed.sql
 ```
 
+`008`'den sonra `001`–`007`'yi yeniden çalıştırmayın: salondan bağımsız eski yetkileri geri getirirler.
+
+**İlk salonu yayına alın** (yayında olmayan salon müşteriye görünmez):
+
+```sql
+UPDATE public.salons
+SET slug = 'usta-berber', name = 'Usta Berber',
+    city = 'İstanbul', district = 'Kadıköy', address = 'Açık adres',
+    latitude = 40.9903, longitude = 29.0275, is_published = TRUE
+WHERE slug = 'ilk-salon';
+```
+
+**Yeni salon eklemek** (salon kayıt ekranı henüz yok): `salons` tablosuna satır ekleyin,
+personelini `salon_id` ile `staff` tablosuna yazın, hesabını `user_id` ile bağlayın,
+yöneticisini `is_admin = TRUE` yapın. Salon yöneticisi hizmet ve kataloğunu panelden girer.
+
 **Storage Bucket'larını Oluştur:**
 Supabase Dashboard → Storage → New Bucket:
-- `catalog-images` (Public: ✅)
+- `catalog-images` (Public: ✅) — yoksa `005_admin.sql` oluşturur; dosya sınırını (5 MB; JPEG, PNG, WebP) her durumda o ayarlar
 - `avatars` (Public: ✅)
 
 ### 3. Flutter Bağımlılıklarını Yükle
@@ -89,16 +121,19 @@ flutter run -d chrome
 # Android/iOS
 flutter run
 
-# Belirli koltuk URL'si ile web
-# http://localhost:PORT/?koltuk=1
-# http://localhost:PORT/?koltuk=2
+# Salon ve koltuk adresi (web adresleri # ile başlar)
+# http://localhost:PORT/#/s/usta-berber?koltuk=1
+# http://localhost:PORT/#/s/usta-berber?koltuk=2
 ```
+
+Tarayıcı konumu yalnız `https` veya `localhost` üzerinde verir.
 
 ---
 
 ## 🗄️ Veritabanı Şeması
 
 ```
+salons              → Berber salonları (konum, yayın durumu)
 staff               → Personel (usta / çırak)
 services            → Hizmetler (master / apprentice / both)
 breaks              → Mola saatleri (tekrarlayan veya tek seferlik)
@@ -114,29 +149,40 @@ catalog_items       → Katalog görseli ve ürün kayıtları
 EXCLUDE USING GIST (
     staff_id WITH =,
     tstzrange(starts_at, ends_at, '[)') WITH &&
-)
+) WHERE (NOT is_cancelled)
 ```
 Aynı personele aynı anda iki randevu **imkânsız** — veritabanı seviyesinde garanti.
+
+İptal edilen randevular kısıtın dışındadır (`007`): `is_cancelled` randevu
+durumundan tetikleyiciyle yazılır, saat yeniden alınabilir. Saat bu arada
+dolmuşsa iptal geri alınamaz.
 
 ---
 
 ## 📱 Ekranlar
 
-### Koltuk Başı Katalog (`/`)
-- URL: `http://your-domain/?koltuk=1`
-- Tab'lar: Tümü | Klasik | Fade | Sakal | Özel | Fiyat Listesi | Ürünler
-- Sabit alt bar: "Bu Saç Modelini İstiyorum" + "Hemen Randevu Al"
+### Berber Bul (`/`)
+- "En Yakın Berberleri Göster": tarayıcıdan konum izni ister, salonları uzaklığa göre sıralar; konum saklanmaz
+- Ad, il veya ilçe araması (Türkçe harfsiz yazım da bulur)
+- Konum şu an yalnız web'de alınır
 
-### Randevu Alma (`/book`)
+### Salon Sayfası (`/s/<salon>`)
+- NFC/QR: `https://your-domain/#/s/<salon>?koltuk=1`
+- Tab'lar: Tümü | Klasik | Fade | Sakal | Özel | Fiyat Listesi | Ürünler
+- Modele dokunup "Bu Saç Modelini İstiyorum": model adı randevu notu olur, usta panelinde görünür
+- "Hemen Randevu Al": model seçmeden randevu
+
+### Randevu Alma (`/s/<salon>/book`)
 1. Hizmet seç (fiyat, süre, rol rozeti)
-2. Tarih seç (table_calendar)
+2. Tarih seç (Türkçe takvim, 60 gün)
 3. Uygun saat seç (slot grid, yeşil/kırmızı renk kodu)
 4. Müşteri bilgisi (ad zorunlu, telefon opsiyonel)
 5. Onay özeti + rezervasyon
+- Geri bir adım geri gider; saat bu arada dolduysa güncel saatlerle saat adımına dönülür
 
 ### Personel Girişi (`/login`)
 - E-posta + şifre (Supabase Auth), oturum cihazda saklanır
-- Oturum yoksa `/dashboard` → `/login`'e yönlenir
+- Oturum yoksa `/dashboard` ve `/admin` → `/login`'e yönlenir; girişten sonra istenen sayfaya dönülür
 - Yetki veritabanında `is_staff()` ile kontrol edilir (`staff.user_id`)
 
 ### Usta Dashboard (`/dashboard`)
@@ -145,22 +191,36 @@ Aynı personele aynı anda iki randevu **imkânsız** — veritabanı seviyesind
 - Tek dokunuş: ✅ Tamamlandı / ❌ İptal
 - FAB: `+ 30dk Dolu İşaretle`
 - Supabase Realtime ile canlı güncelleme
+- Yöneticiye üst çubukta yönetim paneli düğmesi
+
+### Yönetim Paneli (`/admin`)
+- Oturum + yönetici yetkisi gerekir (`is_admin()`, `005_admin.sql`); yetkisize bölüm açılmaz
+- Geniş ekranda yan menü, telefonda alt menü
+- `/admin/services`: hizmet ekle, düzenle, yukarı/aşağı sırala, aktif/pasif (silme yok)
+- Sıra numaraları tek tek yazılır; bağlantı koparsa liste veritabanındaki haliyle yeniden okunur
+- `/admin/staff`: personel ekle, aktif/pasif (silme yok); pasife alırken ileri tarihli randevu sayısı gösterilir, randevular otomatik iptal edilmez
+- `/admin/staff/:id`: ad, rol, telefon, mesai; haftalık ve tek seferlik mola ekle, düzenle, sil. İzin günü, mesai boyu süren mola olarak girilir
+- Randevuları rol başına **en eski kayıtlı** aktif usta ve çırak alır; panelde "Randevu alıyor" etiketiyle gösterilir. Aktif usta yoksa hiçbir hizmete randevu alınamaz
+- `/admin/catalog`: katalog kaydı ekle, düzenle, gizle/göster, kategori içinde sırala, sil
+- Katalog görseli panelden yüklenemiyor: dosya Supabase → Storage → `catalog-images/<salon-id>/` içine yüklenir, herkese açık adresi kayda yapıştırılır (salon klasörü dışındaki dosyayı panel silemez)
+- Kayıt silinince `catalog-images` içindeki görsel dosyası da silinir (başka kayıt aynı dosyayı kullanıyorsa kalır). Dış adreslere ve görsel adresi değiştirilen kaydın eski dosyasına dokunulmaz
 
 ---
 
 ## 🧮 Slot Algoritması (`SlotCalculator`)
 
 ```
-1. Çalışma saatleri → 30'ar dk aday slotlar üret
-2. Her slot için:
-   - Mevcut randevular + manuel bloklar → çakışma kontrolü
-   - Molalar → çakışma kontrolü
-3. "Both" hizmetler için:
+1. İlk çalışacak kişinin mesaisi → 30'ar dk aday slotlar üret
+   (usta hizmeti: usta; çırak ve "both" hizmetleri: çırak)
+2. "Both" hizmetler için:
    - Çırak penceresi [slot_start, slot_start + apprentice_min)
    - Usta penceresi [çırak_bitiş, çırak_bitiş + master_min)
-   - Her iki pencere de BOS ise → slot AVAILABLE
-4. Çalışma saati sınırı aşıyorsa → UNAVAILABLE
+3. Her pencere, o işi yapanın mesaisine sığmıyorsa → slot listelenmez
+4. Randevu, "Dolu" bloğu veya molayla çakışıyorsa (ya da saat geçmişse)
+   → UNAVAILABLE
 ```
+
+`book_appointment()` aynı kuralları sunucuda da doğrular (`006`).
 
 **Zaman karmaşıklığı:** O(n × m) — n slot sayısı, m mevcut randevu sayısı
 
@@ -168,20 +228,35 @@ Aynı personele aynı anda iki randevu **imkânsız** — veritabanı seviyesind
 
 ## 🔐 Güvenlik
 
-| Tablo | Okuma | Yazma |
-|-------|-------|-------|
-| `staff` | Herkese açık (aktif) | Sadece service_role |
-| `services` | Herkese açık | Sadece service_role |
-| `appointments` | Sadece personel | Personel (durum güncelleme); müşteri `book_appointment()` RPC ile |
-| `appointment_segments` | Sadece personel | Sadece `book_appointment()` RPC |
-| `blocked_slots` | Sadece personel | Sadece personel |
-| `catalog_items` | Herkese açık (görünür) | Sadece service_role |
+`008` sonrası: müşteri (anonim) hiçbir tabloya doğrudan erişemez; personel yalnız **kendi
+salonunun** verisini görür.
 
-Müşteri tarafı müsaitliği `get_busy_ranges()` ile okur — bu fonksiyon yalnızca dolu zaman aralıklarını döndürür, müşteri adı/telefonu dönmez.
+| Tablo | Okuma (kendi salonu) | Yazma (kendi salonu) |
+|-------|----------------------|----------------------|
+| `salons` | Personel | Yalnız SQL Editor |
+| `staff` | Personel | Admin (ekle, güncelle) |
+| `services` | Personel (pasifler dahil) | Admin (ekle, güncelle) |
+| `breaks` | Personel | Admin (ekle, güncelle, sil) |
+| `appointments` | Personel | Personel (yalnız `status`); müşteri `book_appointment()` ile |
+| `appointment_segments` | Personel | Sadece `book_appointment()` |
+| `blocked_slots` | Personel | Personel |
+| `catalog_items` | Personel (gizliler yalnız admin) | Admin (ekle, güncelle, sil) |
+| `catalog-images` (Storage) | Herkese açık | Admin, yalnız `<salon-id>/` klasörü |
+
+`service_role` tüm tablolara yazabilir.
+
+Müşteri tarafı yalnız şu fonksiyonları kullanır: `find_salons`, `get_salon`,
+`get_salon_services`, `get_salon_catalog`, `get_salon_staff`, `get_staff_breaks`,
+`get_busy_ranges`, `book_appointment`. Müşteri adı/telefonu ve personel telefonu dönmez.
 
 **Personel hesabı ekleme:** Authentication → Users → Add user, ardından
 `UPDATE staff SET user_id = '<auth-user-id>' WHERE id = '<staff-id>';`
 Authentication → Providers → Email altında yeni kayıtları (sign up) kapatın.
+
+**Yönetici (admin) belirleme:** hesabı bağladıktan sonra SQL Editor'de
+`UPDATE staff SET is_admin = TRUE WHERE id = '<staff-id>';`
+`user_id` ve `is_admin` API üzerinden değiştirilemez; son aktif admin pasife
+alınamaz ve yetkisi kaldırılamaz.
 
 > ℹ️ Windows'ta proje klasörünün adında Türkçe karakter (ör. `kuaför`) varsa `flutter analyze` çöküyor. Klasör adını ASCII yapın (ör. `kuafor`).
 
@@ -214,7 +289,13 @@ kuaför/
 ├── supabase/
 │   ├── migrations/
 │   │   ├── 001_initial_schema.sql
-│   │   └── 002_storage_policies.sql
+│   │   ├── 002_storage_policies.sql
+│   │   ├── 003_tighten_rls.sql
+│   │   ├── 004_realtime_publication.sql
+│   │   ├── 005_admin.sql
+│   │   ├── 006_booking_validation.sql
+│   │   ├── 007_cancelled_segments.sql
+│   │   └── 008_salons.sql
 │   └── seed.sql
 ├── assets/images/               ← Yerel görseller (opsiyonel)
 └── lib/
@@ -227,10 +308,12 @@ kuaför/
     │   ├── supabase/            supabase_config.dart
     │   └── theme/               app_theme.dart
     ├── features/
+    │   ├── admin/               Yönetim paneli kabuğu ve yetki
     │   ├── appointment/         Randevu alma akışı
     │   ├── auth/                Personel girişi
     │   ├── catalog/             Dijital katalog
     │   ├── dashboard/           Usta yönetim ekranı
+    │   ├── salon/               Berber bulma ve konum
     │   ├── service/             Hizmet katmanı
     │   └── staff/               Personel katmanı
     └── shared/widgets/          AppButton, AppCard
@@ -240,7 +323,13 @@ kuaför/
 
 ## 🛣️ Yol Haritası (Gelecek)
 
-- [ ] Admin paneli (hizmet/personel/katalog CRUD)
+- [x] Admin paneli (hizmet/personel/mola/katalog yönetimi)
+- [x] Çok salon temeli ve en yakın berberi bulma
+- [ ] Salon kaydı ve salon ayarları ekranı (ad, adres, konum, yayın)
+- [ ] Müşteriye berber (personel) seçtirme, randevu iptali
+- [ ] Randevu hız sınırı ve telefon doğrulaması
+- [ ] Android / iOS (konum paketi gerekir)
+- [ ] Panelden katalog görseli yükleme
 - [ ] SMS bildirim (Twilio entegrasyonu)
 - [ ] İstatistik ve raporlama ekranı
 - [ ] Müşteri geçmiş randevu görüntüleme

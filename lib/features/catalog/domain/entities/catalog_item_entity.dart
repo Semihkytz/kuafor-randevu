@@ -51,5 +51,7 @@ class CatalogItemEntity extends Equatable {
   bool get hasImage => imageUrl != null && imageUrl!.isNotEmpty;
 
   @override
-  List<Object?> get props => [id, category, title, imageUrl, price];
+  List<Object?> get props => [
+    id, category, title, description, imageUrl, price, isVisible, displayOrder,
+  ];
 }

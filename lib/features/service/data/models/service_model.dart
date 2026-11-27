@@ -1,3 +1,4 @@
+import '../../domain/entities/service_draft.dart';
 import '../../domain/entities/service_entity.dart';
 
 class ServiceModel extends ServiceEntity {
@@ -26,6 +27,17 @@ class ServiceModel extends ServiceEntity {
       displayOrder: json['display_order'] as int? ?? 0,
     );
   }
+
+  /// Panelden ekleme ve düzenlemede gönderilen sütunlar. `id` bilerek yok:
+  /// veritabanı üretir.
+  static Map<String, dynamic> draftToJson(ServiceDraft draft) => {
+    'name': draft.name,
+    'description': draft.description,
+    'price': draft.price,
+    'duration_minutes': draft.durationMinutes,
+    'assigned_role': draft.assignedRole.name,
+    'apprentice_duration_minutes': draft.apprenticeDurationMinutes,
+  };
 
   Map<String, dynamic> toJson() => {
     'id': id,

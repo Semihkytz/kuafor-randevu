@@ -5,5 +5,6 @@ class GetServices {
   GetServices(this._repository);
   final IServiceRepository _repository;
 
-  Future<List<ServiceEntity>> call() => _repository.getServices();
+  Future<List<ServiceEntity>> call(String salonId) =>
+      _repository.getServices(salonId);
 }

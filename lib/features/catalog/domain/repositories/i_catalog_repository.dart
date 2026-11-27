@@ -1,5 +1,6 @@
 import '../entities/catalog_item_entity.dart';
 
 abstract interface class ICatalogRepository {
-  Future<List<CatalogItemEntity>> getCatalogItems({CatalogCategory? category});
+  /// Salonun görünür katalog kayıtları, sıra numarasına göre.
+  Future<List<CatalogItemEntity>> getCatalogItems(String salonId);
 }

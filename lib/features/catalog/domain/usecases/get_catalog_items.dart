@@ -5,6 +5,6 @@ class GetCatalogItems {
   GetCatalogItems(this._repository);
   final ICatalogRepository _repository;
 
-  Future<List<CatalogItemEntity>> call({CatalogCategory? category}) =>
-      _repository.getCatalogItems(category: category);
+  Future<List<CatalogItemEntity>> call(String salonId) =>
+      _repository.getCatalogItems(salonId);
 }

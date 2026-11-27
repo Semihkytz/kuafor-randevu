@@ -60,6 +60,7 @@ class ServiceEntity extends Equatable {
 
   @override
   List<Object?> get props => [
-    id, name, price, durationMinutes, assignedRole, apprenticeDurationMinutes,
+    id, name, description, price, durationMinutes, assignedRole,
+    apprenticeDurationMinutes, isActive, displayOrder,
   ];
 }

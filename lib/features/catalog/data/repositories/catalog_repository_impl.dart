@@ -8,19 +8,10 @@ class CatalogRepositoryImpl implements ICatalogRepository {
   final SupabaseClient _client;
 
   @override
-  Future<List<CatalogItemEntity>> getCatalogItems({
-    CatalogCategory? category,
-  }) async {
-    var query = _client
-        .from('catalog_items')
-        .select()
-        .eq('is_visible', true);
-
-    if (category != null) {
-      query = query.eq('category', category.name);
-    }
-
-    final response = await query.order('display_order');
+  Future<List<CatalogItemEntity>> getCatalogItems(String salonId) async {
+    // Süzme ve sıralama sunucuda (`008_salons.sql`).
+    final response = await _client
+        .rpc('get_salon_catalog', params: {'p_salon_id': salonId});
 
     return (response as List)
         .map((e) => CatalogItemModel.fromJson(e as Map<String, dynamic>))

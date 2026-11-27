@@ -35,5 +35,54 @@ void main() {
       expect(authRedirect(uri: Uri.parse('/login'), isLoggedIn: true),
           '/dashboard');
     });
+
+    test('oturum yokken panel yolları login sayfasına yönlenir', () {
+      for (final p in ['/admin', '/admin/services']) {
+        expect(
+          authRedirect(uri: Uri.parse(p), isLoggedIn: false),
+          Uri(path: '/login', queryParameters: {'from': p}).toString(),
+        );
+      }
+    });
+
+    test('oturum varken panel yolları açılır (yetkiyi panel kontrol eder)', () {
+      expect(authRedirect(uri: Uri.parse('/admin/services'), isLoggedIn: true),
+          isNull);
+    });
+
+    test('benzer isimli panel yolu korunmaz', () {
+      expect(authRedirect(uri: Uri.parse('/administrator'), isLoggedIn: false),
+          isNull);
+    });
+
+    test('girişten sonra istenen sayfa korunur', () {
+      final login = authRedirect(
+        uri: Uri.parse('/admin/services'),
+        isLoggedIn: false,
+      )!;
+      expect(authRedirect(uri: Uri.parse(login), isLoggedIn: true),
+          '/admin/services');
+    });
+  });
+
+  group('safeRedirectTarget', () {
+    test('uygulama içi yolu kabul eder', () {
+      expect(safeRedirectTarget('/admin'), '/admin');
+    });
+
+    test('dış adresleri ve login döngüsünü reddeder', () {
+      for (final target in [
+        null,
+        '',
+        'admin',
+        'https://example.com',
+        '//example.com',
+        r'/\example.com',
+        '/login',
+        '/login?from=%2Fadmin',
+      ]) {
+        expect(safeRedirectTarget(target), '/dashboard', reason: '$target');
+      }
+    });
   });
 }

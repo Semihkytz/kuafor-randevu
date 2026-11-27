@@ -1,3 +1,4 @@
+import '../../domain/entities/staff_draft.dart';
 import '../../domain/entities/staff_entity.dart';
 
 class StaffModel extends StaffEntity {
@@ -28,11 +29,21 @@ class StaffModel extends StaffEntity {
   Map<String, dynamic> toJson() => {
     'id': id,
     'name': name,
-    'role': role == StaffRole.master ? 'master' : 'apprentice',
+    'role': role.name,
     'phone': phone,
     'avatar_url': avatarUrl,
     'working_start': workingStart,
     'working_end': workingEnd,
     'is_active': isActive,
+  };
+
+  /// Panelden ekleme / düzenleme gövdesi: `id`, aktiflik ve yetki sütunları
+  /// gönderilmez.
+  static Map<String, dynamic> draftToJson(StaffDraft draft) => {
+    'name': draft.name,
+    'role': draft.role.name,
+    'phone': draft.phone,
+    'working_start': draft.workingStart,
+    'working_end': draft.workingEnd,
   };
 }

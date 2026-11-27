@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_strings.dart';
 import '../../../../core/di/injection_container.dart';
+import '../../../../core/router/app_router.dart';
 import '../../../../shared/widgets/app_button.dart';
 
 /// Personel girişi (Supabase Auth, e-posta + şifre).
@@ -47,7 +48,7 @@ class _LoginScreenState extends State<LoginScreen> {
             password: _passwordCtrl.text,
           );
       if (!mounted) return;
-      context.go(_safeRedirect(widget.redirectTo));
+      context.go(safeRedirectTarget(widget.redirectTo));
     } on AuthException catch (_) {
       setState(() => _error = AppStrings.loginFailed);
     } catch (_) {
@@ -55,14 +56,6 @@ class _LoginScreenState extends State<LoginScreen> {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
-  }
-
-  /// Sadece uygulama içi yollara yönlendir (açık yönlendirme yok).
-  String _safeRedirect(String? target) {
-    if (target != null && target.startsWith('/') && !target.startsWith('//')) {
-      return target;
-    }
-    return '/dashboard';
   }
 
   @override

@@ -10,12 +10,16 @@ class OccupiedRange {
   final DateTime end;
 }
 
+/// One staff member's working hours on a given date.
+typedef _Hours = ({DateTime start, DateTime end});
+
 /// SlotCalculator — Pure Dart service, no external dependencies.
 ///
-/// Produces a list of 30-minute candidate slots for the given [date],
-/// then filters out any that overlap with [masterOccupied], [apprenticeOccupied]
-/// or [breaks]. For 'both' services, validates that both the apprentice
-/// and master windows are free before marking a slot as available.
+/// Produces 30-minute candidate slots for the given [date], starting at the
+/// working start of whoever works first (the apprentice for 'both' services).
+/// A candidate is listed only if every part of the service fits inside the
+/// working hours of the person doing it; listed slots are unavailable if they
+/// overlap an occupied range or a break.
 class SlotCalculator {
   static const int _slotIntervalMinutes = 30;
 
@@ -25,7 +29,7 @@ class SlotCalculator {
   /// [date]               — the calendar date to compute slots for
   /// [master]             — the master staff member
   /// [masterOccupied]     — already-occupied ranges for the master
-  /// [apprentice]         — the apprentice staff member (required for 'both')
+  /// [apprentice]         — the apprentice (required for apprentice and 'both')
   /// [apprenticeOccupied] — already-occupied ranges for the apprentice
   /// [masterBreaks]       — break ranges for the master
   /// [apprenticeBreaks]   — break ranges for the apprentice
@@ -43,54 +47,41 @@ class SlotCalculator {
     DateTime? now,
   }) {
     final currentTime = now ?? DateTime.now();
-    final workStart = _parseTime(date, master.workingStart);
-    final workEnd = _parseTime(date, master.workingEnd);
+    final masterHours = _workingHours(date, master);
+    final apprenticeHours =
+        apprentice == null ? null : _workingHours(date, apprentice);
 
     // All occupied ranges combined per staff
     final masterBlocked = [...masterOccupied, ...masterBreaks];
     final apprenticeBlocked = [...apprenticeOccupied, ...apprenticeBreaks];
 
-    final candidates = _generateCandidates(workStart, workEnd);
-    final slots = <TimeSlotEntity>[];
+    final List<TimeSlotEntity> slots;
+    switch (service.assignedRole) {
+      case ServiceRole.master:
+        slots = _singleStaffSlots(
+          service.durationMinutes, masterHours, masterBlocked,
+        );
 
-    for (final candidateStart in candidates) {
-      switch (service.assignedRole) {
-        case ServiceRole.master:
-          slots.add(_checkMasterSlot(
-            candidateStart,
-            service.durationMinutes,
-            masterBlocked,
-            workEnd,
-          ));
+      case ServiceRole.apprentice:
+        if (apprenticeHours == null) return [];
+        slots = _singleStaffSlots(
+          service.durationMinutes, apprenticeHours, apprenticeBlocked,
+        );
 
-        case ServiceRole.apprentice:
-          if (apprentice == null) continue;
-          final apprenticeWorkEnd = _parseTime(date, apprentice.workingEnd);
-          slots.add(_checkApprenticeSlot(
-            candidateStart,
-            service.durationMinutes,
-            apprenticeBlocked,
-            apprenticeWorkEnd,
-          ));
-
-        case ServiceRole.both:
-          if (apprentice == null) continue;
-          final apprenticeWorkEnd = _parseTime(date, apprentice.workingEnd);
-          slots.add(_checkBothSlot(
-            candidateStart: candidateStart,
-            apprenticeDuration: service.apprenticeDurationMinutes!,
-            masterDuration: service.masterDurationMinutes,
-            masterBlocked: masterBlocked,
-            apprenticeBlocked: apprenticeBlocked,
-            masterWorkEnd: workEnd,
-            apprenticeWorkEnd: apprenticeWorkEnd,
-          ));
-      }
+      case ServiceRole.both:
+        if (apprenticeHours == null) return [];
+        slots = _combinedSlots(
+          apprenticeDuration: service.apprenticeDurationMinutes!,
+          masterDuration: service.masterDurationMinutes,
+          masterHours: masterHours,
+          apprenticeHours: apprenticeHours,
+          masterBlocked: masterBlocked,
+          apprenticeBlocked: apprenticeBlocked,
+        );
     }
 
-    // Remove slots that run past working hours; mark past slots unavailable
+    // Mark past slots unavailable
     return slots
-        .where((s) => !s.endTime.isAfter(workEnd))
         .map((s) => s.startTime.isBefore(currentTime) && s.isAvailable
             ? s.copyWith(status: SlotStatus.unavailable)
             : s)
@@ -99,101 +90,73 @@ class SlotCalculator {
 
   // ── Private helpers ────────────────────────────────────────────────
 
-  List<DateTime> _generateCandidates(
-    DateTime workStart,
-    DateTime workEnd,
+  List<TimeSlotEntity> _singleStaffSlots(
+    int durationMinutes,
+    _Hours hours,
+    List<OccupiedRange> blocked,
   ) {
+    final slots = <TimeSlotEntity>[];
+    for (final start in _generateCandidates(hours)) {
+      final end = start.add(Duration(minutes: durationMinutes));
+      if (end.isAfter(hours.end)) continue;
+
+      slots.add(TimeSlotEntity(
+        startTime: start,
+        endTime: end,
+        status: _status(!_overlaps(start, end, blocked)),
+      ));
+    }
+    return slots;
+  }
+
+  List<TimeSlotEntity> _combinedSlots({
+    required int apprenticeDuration,
+    required int masterDuration,
+    required _Hours masterHours,
+    required _Hours apprenticeHours,
+    required List<OccupiedRange> masterBlocked,
+    required List<OccupiedRange> apprenticeBlocked,
+  }) {
+    final slots = <TimeSlotEntity>[];
+    for (final start in _generateCandidates(apprenticeHours)) {
+      // Apprentice window: [start, start + apprenticeDuration)
+      final apprenticeEnd = start.add(Duration(minutes: apprenticeDuration));
+
+      // Master window starts immediately after apprentice finishes
+      final masterStart = apprenticeEnd;
+      final masterEnd = masterStart.add(Duration(minutes: masterDuration));
+
+      if (apprenticeEnd.isAfter(apprenticeHours.end) ||
+          masterStart.isBefore(masterHours.start) ||
+          masterEnd.isAfter(masterHours.end)) {
+        continue;
+      }
+
+      final available = !_overlaps(start, apprenticeEnd, apprenticeBlocked) &&
+          !_overlaps(masterStart, masterEnd, masterBlocked);
+
+      slots.add(TimeSlotEntity(
+        startTime: start,
+        endTime: masterEnd,
+        status: _status(available),
+        masterStartTime: masterStart,
+      ));
+    }
+    return slots;
+  }
+
+  List<DateTime> _generateCandidates(_Hours hours) {
     final candidates = <DateTime>[];
-    var current = workStart;
-    while (current.isBefore(workEnd)) {
+    var current = hours.start;
+    while (current.isBefore(hours.end)) {
       candidates.add(current);
       current = current.add(const Duration(minutes: _slotIntervalMinutes));
     }
     return candidates;
   }
 
-  TimeSlotEntity _checkMasterSlot(
-    DateTime start,
-    int durationMinutes,
-    List<OccupiedRange> masterBlocked,
-    DateTime workEnd,
-  ) {
-    final end = start.add(Duration(minutes: durationMinutes));
-    if (end.isAfter(workEnd)) {
-      return TimeSlotEntity(
-        startTime: start, endTime: end, status: SlotStatus.unavailable,
-      );
-    }
-    final available = !_overlaps(start, end, masterBlocked);
-    return TimeSlotEntity(
-      startTime: start,
-      endTime: end,
-      status: available ? SlotStatus.available : SlotStatus.unavailable,
-    );
-  }
-
-  TimeSlotEntity _checkApprenticeSlot(
-    DateTime start,
-    int durationMinutes,
-    List<OccupiedRange> apprenticeBlocked,
-    DateTime apprenticeWorkEnd,
-  ) {
-    final end = start.add(Duration(minutes: durationMinutes));
-    if (end.isAfter(apprenticeWorkEnd)) {
-      return TimeSlotEntity(
-        startTime: start, endTime: end, status: SlotStatus.unavailable,
-      );
-    }
-    final available = !_overlaps(start, end, apprenticeBlocked);
-    return TimeSlotEntity(
-      startTime: start,
-      endTime: end,
-      status: available ? SlotStatus.available : SlotStatus.unavailable,
-    );
-  }
-
-  TimeSlotEntity _checkBothSlot({
-    required DateTime candidateStart,
-    required int apprenticeDuration,
-    required int masterDuration,
-    required List<OccupiedRange> masterBlocked,
-    required List<OccupiedRange> apprenticeBlocked,
-    required DateTime masterWorkEnd,
-    required DateTime apprenticeWorkEnd,
-  }) {
-    // Apprentice window: [candidateStart, candidateStart + apprenticeDuration)
-    final apprenticeEnd =
-        candidateStart.add(Duration(minutes: apprenticeDuration));
-
-    // Master window starts immediately after apprentice finishes
-    final masterStart = apprenticeEnd;
-    final masterEnd = masterStart.add(Duration(minutes: masterDuration));
-    final totalEnd = masterEnd;
-
-    // Bounds check
-    if (apprenticeEnd.isAfter(apprenticeWorkEnd) ||
-        masterEnd.isAfter(masterWorkEnd)) {
-      return TimeSlotEntity(
-        startTime: candidateStart,
-        endTime: totalEnd,
-        status: SlotStatus.unavailable,
-      );
-    }
-
-    // Conflict checks
-    final apprenticeConflict =
-        _overlaps(candidateStart, apprenticeEnd, apprenticeBlocked);
-    final masterConflict = _overlaps(masterStart, masterEnd, masterBlocked);
-
-    final available = !apprenticeConflict && !masterConflict;
-
-    return TimeSlotEntity(
-      startTime: candidateStart,
-      endTime: totalEnd,
-      status: available ? SlotStatus.available : SlotStatus.unavailable,
-      masterStartTime: masterStart,
-    );
-  }
+  SlotStatus _status(bool available) =>
+      available ? SlotStatus.available : SlotStatus.unavailable;
 
   /// Returns true if [start, end) overlaps with any range in [occupied].
   bool _overlaps(
@@ -209,6 +172,11 @@ class SlotCalculator {
     }
     return false;
   }
+
+  _Hours _workingHours(DateTime date, StaffEntity staff) => (
+        start: _parseTime(date, staff.workingStart),
+        end: _parseTime(date, staff.workingEnd),
+      );
 
   DateTime _parseTime(DateTime date, String timeStr) {
     // timeStr format: 'HH:mm' or 'HH:mm:ss'

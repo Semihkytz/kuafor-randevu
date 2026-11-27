@@ -1,44 +1,85 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:go_router/go_router.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_strings.dart';
 import '../../../../core/di/injection_container.dart';
-import '../../../service/data/repositories/service_repository_impl.dart';
-import '../../../service/domain/entities/service_entity.dart';
+import '../../../../shared/widgets/load_error.dart';
+import '../../../salon/domain/entities/salon_entity.dart';
+import '../../../service/presentation/bloc/service_list_cubit.dart';
 import '../../domain/entities/catalog_item_entity.dart';
 import '../bloc/catalog_cubit.dart';
 import '../widgets/gallery_grid.dart';
 import '../widgets/price_list_card.dart';
 import '../widgets/product_showcase.dart';
 
+/// Salon sayfası: katalog, fiyat listesi ve randevuya geçiş.
 class CatalogScreen extends StatelessWidget {
-  const CatalogScreen({super.key, required this.koltukId});
-  final String koltukId;
+  const CatalogScreen({
+    super.key,
+    required this.salon,
+    this.koltukId,
+    required this.onBook,
+    required this.onBack,
+    required this.onStaffLogin,
+  });
+
+  final SalonEntity salon;
+
+  /// Koltuktaki etiketten (NFC/QR) gelindiyse koltuk numarası.
+  final String? koltukId;
+
+  /// Randevuya geçiş; model seçildiyse adıyla.
+  final void Function(String? styleName) onBook;
+  final VoidCallback onBack;
+  final VoidCallback onStaffLogin;
 
   @override
   Widget build(BuildContext context) {
-    return BlocProvider(
-      create: (_) => sl<CatalogCubit>()..loadAll(),
-      child: _CatalogView(koltukId: koltukId),
+    return MultiBlocProvider(
+      providers: [
+        BlocProvider(
+          create: (_) => sl<CatalogCubit>(param1: salon.id)..loadAll(),
+        ),
+        BlocProvider(
+          create: (_) => sl<ServiceListCubit>(param1: salon.id)..load(),
+        ),
+      ],
+      child: CatalogView(
+        salon: salon,
+        koltukId: koltukId,
+        onBook: onBook,
+        onBack: onBack,
+        onStaffLogin: onStaffLogin,
+      ),
     );
   }
 }
 
-class _CatalogView extends StatefulWidget {
-  const _CatalogView({required this.koltukId});
-  final String koltukId;
+/// [CatalogCubit] ve [ServiceListCubit] ister.
+class CatalogView extends StatefulWidget {
+  const CatalogView({
+    super.key,
+    required this.salon,
+    this.koltukId,
+    required this.onBook,
+    required this.onBack,
+    required this.onStaffLogin,
+  });
+
+  final SalonEntity salon;
+  final String? koltukId;
+  final void Function(String? styleName) onBook;
+  final VoidCallback onBack;
+  final VoidCallback onStaffLogin;
 
   @override
-  State<_CatalogView> createState() => _CatalogViewState();
+  State<CatalogView> createState() => _CatalogViewState();
 }
 
-class _CatalogViewState extends State<_CatalogView>
+class _CatalogViewState extends State<CatalogView>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
-  List<ServiceEntity> _services = [];
-
+  CatalogItemEntity? _selected;
 
   final _tabs = const [
     Tab(text: AppStrings.allCategories),
@@ -54,15 +95,6 @@ class _CatalogViewState extends State<_CatalogView>
   void initState() {
     super.initState();
     _tabController = TabController(length: _tabs.length, vsync: this);
-    _loadServices();
-  }
-
-  Future<void> _loadServices() async {
-    try {
-      final repo = ServiceRepositoryImpl(Supabase.instance.client);
-      final services = await repo.getServices();
-      if (mounted) setState(() => _services = services.cast<ServiceEntity>());
-    } catch (_) {}
   }
 
   @override
@@ -71,33 +103,68 @@ class _CatalogViewState extends State<_CatalogView>
     super.dispose();
   }
 
+  /// Aynı modele ikinci dokunuş seçimi kaldırır.
+  void _toggle(CatalogItemEntity item) => setState(
+        () => _selected = _selected?.id == item.id ? null : item,
+      );
+
+  void _wantStyle() {
+    final selected = _selected;
+    if (selected == null) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text(AppStrings.pickStyleFirst)),
+        );
+      return;
+    }
+    widget.onBook(selected.title);
+  }
+
   @override
   Widget build(BuildContext context) {
+    final koltuk = widget.koltukId;
+    final subtitle = [
+      widget.salon.area,
+      if (koltuk != null) 'Koltuk #$koltuk',
+    ].where((text) => text.isNotEmpty).join(' · ');
+
     return Scaffold(
       backgroundColor: AppColors.bgDark,
       body: NestedScrollView(
         headerSliverBuilder: (_, __) => [
           SliverAppBar(
             pinned: true,
+            leading: IconButton(
+              icon: const Icon(Icons.arrow_back),
+              tooltip: AppStrings.findBarber,
+              onPressed: widget.onBack,
+            ),
             title: Column(
               children: [
-                const Text(
-                  '✂ Kuaför',
-                  style: TextStyle(color: AppColors.primary, fontSize: 18),
-                ),
                 Text(
-                  'Koltuk #${widget.koltukId}',
+                  widget.salon.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    color: AppColors.textMuted, fontSize: 11,
-                  ),
+                      color: AppColors.primary, fontSize: 18),
                 ),
+                if (subtitle.isNotEmpty)
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: AppColors.textMuted, fontSize: 11,
+                    ),
+                  ),
               ],
             ),
             actions: [
               IconButton(
-                onPressed: () => context.go('/dashboard'),
+                onPressed: widget.onStaffLogin,
                 icon: const Icon(Icons.manage_accounts_outlined),
-                tooltip: 'Yönetim',
+                tooltip: AppStrings.barberLogin,
               )
             ],
             bottom: TabBar(
@@ -113,45 +180,47 @@ class _CatalogViewState extends State<_CatalogView>
         ],
         body: BlocBuilder<CatalogCubit, CatalogState>(
           builder: (context, state) {
-            if (state is CatalogLoading) {
+            if (state is CatalogError) {
+              return LoadError(
+                message: state.message,
+                onRetry: () => context.read<CatalogCubit>().loadAll(),
+              );
+            }
+
+            if (state is! CatalogLoaded) {
               return const Center(
                 child: CircularProgressIndicator(color: AppColors.primary),
               );
             }
 
-            if (state is CatalogError) {
-              return Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(Icons.error_outline, color: AppColors.statusCancelled),
-                    const SizedBox(height: 8),
-                    Text(state.message,
-                        style: const TextStyle(color: AppColors.textSecondary)),
-                    const SizedBox(height: 16),
-                    ElevatedButton(
-                      onPressed: () =>
-                          context.read<CatalogCubit>().loadAll(),
-                      child: const Text(AppStrings.retry),
-                    ),
-                  ],
-                ),
-              );
-            }
-
-            if (state is! CatalogLoaded) return const SizedBox.shrink();
+            Widget gallery(CatalogCategory? category) => GalleryGrid(
+                  // "Tümü" ürünleri de içerir; ürün model olarak seçilemez.
+                  items: category == null
+                      ? state.items
+                      : state.items
+                          .where((i) => i.category == category)
+                          .toList(),
+                  selectedId: _selected?.id,
+                  onItemTap: (item) {
+                    if (item.category != CatalogCategory.product) {
+                      _toggle(item);
+                    }
+                  },
+                );
 
             return TabBarView(
               controller: _tabController,
               children: [
-                GalleryGrid(items: state.items),
-                GalleryGrid(items: state.items.where((i) => i.category == CatalogCategory.classic).toList()),
-                GalleryGrid(items: state.items.where((i) => i.category == CatalogCategory.fade).toList()),
-                GalleryGrid(items: state.items.where((i) => i.category == CatalogCategory.beard).toList()),
-                GalleryGrid(items: state.items.where((i) => i.category == CatalogCategory.special).toList()),
-                PriceListCard(services: _services),
+                gallery(null),
+                gallery(CatalogCategory.classic),
+                gallery(CatalogCategory.fade),
+                gallery(CatalogCategory.beard),
+                gallery(CatalogCategory.special),
+                const _PriceTab(),
                 ProductShowcase(
-                  products: state.items.where((i) => i.category == CatalogCategory.product).toList(),
+                  products: state.items
+                      .where((i) => i.category == CatalogCategory.product)
+                      .toList(),
                 ),
               ],
             );
@@ -159,17 +228,50 @@ class _CatalogViewState extends State<_CatalogView>
         ),
       ),
       // ── Fixed bottom action bar ──────────────────────────────────────
-      bottomNavigationBar: _BottomActionBar(koltukId: widget.koltukId),
+      bottomNavigationBar: _BottomActionBar(
+        selectedTitle: _selected?.title,
+        onWantStyle: _wantStyle,
+        onBookNow: () => widget.onBook(null),
+      ),
+    );
+  }
+}
+
+class _PriceTab extends StatelessWidget {
+  const _PriceTab();
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocBuilder<ServiceListCubit, ServiceListState>(
+      builder: (context, state) => switch (state) {
+        ServiceListLoading() => const Center(
+            child: CircularProgressIndicator(color: AppColors.primary),
+          ),
+        ServiceListError() => LoadError(
+            message: AppStrings.servicesFailed,
+            onRetry: () => context.read<ServiceListCubit>().load(),
+          ),
+        ServiceListLoaded(:final services) =>
+          PriceListCard(services: services),
+      },
     );
   }
 }
 
 class _BottomActionBar extends StatelessWidget {
-  const _BottomActionBar({required this.koltukId});
-  final String koltukId;
+  const _BottomActionBar({
+    required this.selectedTitle,
+    required this.onWantStyle,
+    required this.onBookNow,
+  });
+
+  final String? selectedTitle;
+  final VoidCallback onWantStyle;
+  final VoidCallback onBookNow;
 
   @override
   Widget build(BuildContext context) {
+    final selected = selectedTitle;
     return Container(
       padding: EdgeInsets.fromLTRB(
         16, 12, 16, MediaQuery.of(context).padding.bottom + 12,
@@ -178,30 +280,49 @@ class _BottomActionBar extends StatelessWidget {
         color: AppColors.bgSheet,
         border: Border(top: BorderSide(color: AppColors.divider)),
       ),
-      child: Row(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Expanded(
-            child: OutlinedButton.icon(
-              onPressed: () => context.go('/book'),
-              icon: const Icon(Icons.style_outlined, size: 18),
-              label: const Text(AppStrings.wantThisStyle),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AppColors.textPrimary,
-                side: const BorderSide(color: AppColors.divider),
-                padding: const EdgeInsets.symmetric(vertical: 14),
+          if (selected != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                AppStrings.styleNote(selected),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: AppColors.textSecondary),
               ),
             ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: ElevatedButton.icon(
-              onPressed: () => context.go('/book'),
-              icon: const Icon(Icons.calendar_today_outlined, size: 16),
-              label: const Text(AppStrings.bookNow),
-              style: ElevatedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 14),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: onWantStyle,
+                  icon: const Icon(Icons.style_outlined, size: 18),
+                  label: const Text(AppStrings.wantThisStyle),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.textPrimary,
+                    side: BorderSide(
+                      color: selected == null
+                          ? AppColors.divider
+                          : AppColors.primary,
+                    ),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
+                ),
               ),
-            ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: ElevatedButton.icon(
+                  onPressed: onBookNow,
+                  icon: const Icon(Icons.calendar_today_outlined, size: 16),
+                  label: const Text(AppStrings.bookNow),
+                  style: ElevatedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),

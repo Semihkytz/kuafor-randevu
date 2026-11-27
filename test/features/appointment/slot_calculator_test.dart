@@ -161,4 +161,99 @@ void main() {
       expect(slots.first.isAvailable, isFalse);
     });
   });
+
+  group('SlotCalculator — farklı mesailer', () {
+    StaffEntity staff(StaffRole role, String start, String end) => StaffEntity(
+          id: role.name, name: role.name, role: role,
+          workingStart: start, workingEnd: end,
+        );
+
+    List<DateTime> starts(
+      ServiceEntity service, {
+      required StaffEntity master,
+      required StaffEntity apprentice,
+    }) =>
+        calc
+            .calculate(
+              service: service, date: date,
+              master: master, apprentice: apprentice,
+              masterOccupied: const [], now: dayBefore,
+            )
+            .map((s) => s.startTime)
+            .toList();
+
+    test('çırak hizmeti ustadan erken başlayan çırağın saatini gösterir', () {
+      final result = starts(
+        wash,
+        master: staff(StaffRole.master, '11:00', '12:00'),
+        apprentice: staff(StaffRole.apprentice, '09:00', '10:00'),
+      );
+      expect(result, [at(9), at(9, 30)]);
+    });
+
+    test('çırak hizmeti ustadan geç biten çırağın saatini kesmez', () {
+      final result = starts(
+        wash,
+        master: staff(StaffRole.master, '09:00', '10:00'),
+        apprentice: staff(StaffRole.apprentice, '11:00', '12:00'),
+      );
+      expect(result, [at(11), at(11, 30)]);
+    });
+
+    test('usta hizmeti çırağın mesaisinden etkilenmez', () {
+      final result = starts(
+        haircut,
+        master: staff(StaffRole.master, '10:00', '11:00'),
+        apprentice: staff(StaffRole.apprentice, '09:00', '20:00'),
+      );
+      expect(result, [at(10), at(10, 30)]);
+    });
+
+    test('birleşik hizmet çırak gelmeden başlamaz', () {
+      final result = starts(
+        combo,
+        master: staff(StaffRole.master, '09:00', '12:00'),
+        apprentice: staff(StaffRole.apprentice, '10:00', '12:00'),
+      );
+      expect(result, [at(10), at(10, 30), at(11)]);
+    });
+
+    test('birleşik hizmette usta dilimi usta mesaisine sığmalı', () {
+      // Çırak 20 dk, usta 40 dk. 09:30'da usta 09:50'de devralır: erken.
+      final result = starts(
+        combo,
+        master: staff(StaffRole.master, '10:00', '11:30'),
+        apprentice: staff(StaffRole.apprentice, '09:00', '20:00'),
+      );
+      expect(result, [at(10), at(10, 30)]);
+    });
+
+    test('usta, çırak dilimi biterken işe başlayabilir', () {
+      final result = starts(
+        combo,
+        master: staff(StaffRole.master, '09:20', '10:00'),
+        apprentice: staff(StaffRole.apprentice, '09:00', '12:00'),
+      );
+      expect(result, [at(9)]);
+    });
+
+    test('birleşik hizmette çırak dilimi çırak mesaisine sığmalı', () {
+      final result = starts(
+        combo,
+        master: staff(StaffRole.master, '09:00', '20:00'),
+        apprentice: staff(StaffRole.apprentice, '09:00', '09:45'),
+      );
+      // 09:30 başlangıcında çırak 09:50'ye kalır.
+      expect(result, [at(9)]);
+    });
+
+    test('veritabanından gelen saniyeli saat okunur', () {
+      final result = starts(
+        haircut,
+        master: staff(StaffRole.master, '09:00:00', '10:00:00'),
+        apprentice: apprentice,
+      );
+      expect(result, [at(9), at(9, 30)]);
+    });
+  });
 }

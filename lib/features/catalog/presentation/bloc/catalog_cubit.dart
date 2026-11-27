@@ -1,5 +1,6 @@
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../../../core/constants/app_strings.dart';
 import '../../domain/entities/catalog_item_entity.dart';
 import '../../domain/usecases/get_catalog_items.dart';
 
@@ -54,17 +55,21 @@ final class CatalogError extends CatalogState {
 
 // Cubit
 class CatalogCubit extends Cubit<CatalogState> {
-  CatalogCubit(this._getCatalogItems) : super(const CatalogInitial());
+  CatalogCubit(this._getCatalogItems, this.salonId)
+      : super(const CatalogInitial());
 
   final GetCatalogItems _getCatalogItems;
+  final String salonId;
 
   Future<void> loadAll() async {
     emit(const CatalogLoading());
     try {
-      final items = await _getCatalogItems();
-      emit(CatalogLoaded(items: items, selectedCategory: null));
-    } catch (e) {
-      emit(CatalogError(e.toString()));
+      final items = await _getCatalogItems(salonId);
+      if (!isClosed) {
+        emit(CatalogLoaded(items: items, selectedCategory: null));
+      }
+    } catch (_) {
+      if (!isClosed) emit(const CatalogError(AppStrings.errorLoading));
     }
   }
 
