@@ -87,6 +87,10 @@ supabase/migrations/010_security_hardening.sql
 supabase/migrations/011_directory_salons.sql
 supabase/migrations/012_salon_onboarding.sql
 
+# 13. Sahte randevu koruması: cep telefonu zorunlu, telefon başına günde 2,
+#     aynı salonda tek bekleyen randevu
+supabase/migrations/013_booking_abuse_limits.sql
+
 # İsteğe bağlı: OpenStreetMap berber rehberi (veritabanı kendisi indirir)
 supabase/import/osm_import.sql
 ```

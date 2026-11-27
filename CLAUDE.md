@@ -6,7 +6,7 @@ koltuk başı katalog uygulaması. Ayrıntılar `README.md` içinde.
 ## Mimari
 - Clean Architecture, feature-first: `lib/core`, `lib/features/<özellik>/{data,domain,presentation}`.
 - State: flutter_bloc · Navigasyon: go_router (`lib/core/router/app_router.dart`) · DI: get_it.
-- Veritabanı şeması ve RLS: `supabase/migrations/` (sırayla 001 → 012; rehber verisi `supabase/import/`). Şema değişikliği yeni bir
+- Veritabanı şeması ve RLS: `supabase/migrations/` (sırayla 001 → 013; rehber verisi `supabase/import/`). Şema değişikliği yeni bir
   numaralı migration dosyasıdır; eski migration'lar düzenlenmez.
 
 ## Güvenlik kuralları (gevşetme)

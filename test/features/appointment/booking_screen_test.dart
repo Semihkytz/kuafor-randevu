@@ -58,16 +58,39 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> toConfirm(WidgetTester tester) async {
+  Future<void> toCustomerInfo(WidgetTester tester) async {
     await tester.tap(find.text(service.name));
     await tester.pumpAndSettle();
     await pickToday(tester);
     await tester.tap(find.text('10:00'));
     await tester.pumpAndSettle();
+  }
+
+  Future<void> toConfirm(WidgetTester tester) async {
+    await toCustomerInfo(tester);
     await tester.enterText(find.byType(TextFormField).first, 'Ali');
+    await tester.enterText(find.byType(TextFormField).at(1), '0532 111 22 33');
     await tester.tap(find.text(AppStrings.proceed));
     await tester.pumpAndSettle();
   }
+
+  testWidgets('cep telefonu olmadan ilerlenmez; özet okunur numara gösterir',
+      (tester) async {
+    await pumpBooking(tester);
+    await toCustomerInfo(tester);
+    await tester.enterText(find.byType(TextFormField).first, 'Ali');
+    await tester.enterText(find.byType(TextFormField).at(1), '0212 555 11 22');
+
+    await tester.tap(find.text(AppStrings.proceed));
+    await tester.pumpAndSettle();
+    expect(find.text(AppStrings.phoneInvalid), findsOneWidget);
+    expect(find.text(AppStrings.proceed), findsOneWidget);
+
+    await tester.enterText(find.byType(TextFormField).at(1), '+905321112233');
+    await tester.tap(find.text(AppStrings.proceed));
+    await tester.pumpAndSettle();
+    expect(find.text('0532 111 22 33'), findsOneWidget);
+  });
 
   testWidgets('ilk adımda geri salon sayfasına döner', (tester) async {
     await pumpBooking(tester);

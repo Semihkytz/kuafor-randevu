@@ -6,6 +6,7 @@ import 'package:table_calendar/table_calendar.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_strings.dart';
 import '../../../../core/di/injection_container.dart';
+import '../../../../core/utils/turkish_phone.dart';
 import '../../../../shared/widgets/load_error.dart';
 import '../../../service/domain/entities/service_entity.dart';
 import '../../../service/presentation/bloc/service_list_cubit.dart';
@@ -190,17 +191,21 @@ class _BookingViewState extends State<BookingView> {
           phoneController: _phoneController,
           onNext: () {
             final name = _nameController.text.trim();
-            final phone = _phoneController.text.trim();
-            if (name.isEmpty) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text(AppStrings.nameRequired)),
-              );
+            // Telefon zorunlu: sahte / toplu randevuya karşı sunucu telefon
+            // başına sınır uygular.
+            final phone = TurkishPhone.normalize(_phoneController.text);
+            final problem = name.length < 2
+                ? AppStrings.nameRequired
+                : phone == null
+                    ? AppStrings.phoneInvalid
+                    : null;
+            if (problem != null) {
+              ScaffoldMessenger.of(context)
+                ..hideCurrentSnackBar()
+                ..showSnackBar(SnackBar(content: Text(problem)));
               return;
             }
-            bloc.add(CustomerInfoSubmitted(
-              name: name,
-              phone: phone.isEmpty ? null : phone,
-            ));
+            bloc.add(CustomerInfoSubmitted(name: name, phone: phone));
           },
         );
 
@@ -398,7 +403,10 @@ class _ConfirmStep extends StatelessWidget {
           const SizedBox(height: 24),
           _SummaryRow(label: 'Müşteri', value: state.customerName ?? ''),
           if (state.customerPhone != null)
-            _SummaryRow(label: 'Telefon', value: state.customerPhone!),
+            _SummaryRow(
+              label: 'Telefon',
+              value: TurkishPhone.format(state.customerPhone!),
+            ),
           _SummaryRow(label: 'Hizmet', value: state.service?.name ?? ''),
           if (state.styleName != null)
             _SummaryRow(label: AppStrings.style, value: state.styleName!),

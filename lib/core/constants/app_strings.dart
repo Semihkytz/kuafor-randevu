@@ -28,7 +28,9 @@ class AppStrings {
   static const yourInfo = 'Bilgileriniz';
   static const confirm = 'Onayla';
   static const name = 'Ad Soyad';
-  static const phone = 'Telefon (Opsiyonel)';
+  static const phone = 'Cep telefonu';
+  static const phoneInvalid =
+      'Geçerli bir cep telefonu yazın (05xx xxx xx xx).';
   static const bookAppointment = 'Randevu Al';
   static const bookingSuccess = 'Randevunuz Alındı!';
   static const bookingSuccessDesc = 'Randevunuz başarıyla oluşturuldu.';
