@@ -81,9 +81,19 @@ supabase/migrations/007_cancelled_segments.sql
 # 8. Çok salon: salonlar, salon bazlı yetki, müşteri fonksiyonları
 supabase/migrations/008_salons.sql
 
-# 9. Başlangıç verileri (tek salon varken ona yazılır)
-supabase/seed.sql
+# 9-12. İlk boş saat, güvenlik düzeltmeleri, rehber salonları, salonunu ekle
+supabase/migrations/009_nearby_availability.sql
+supabase/migrations/010_security_hardening.sql
+supabase/migrations/011_directory_salons.sql
+supabase/migrations/012_salon_onboarding.sql
+
+# İsteğe bağlı: OpenStreetMap berber rehberi (veritabanı kendisi indirir)
+supabase/import/osm_import.sql
 ```
+
+Supabase → Authentication: "Allow new users to sign up" açık olmalı (berberler kendi
+salonunu ekler). Özel SMTP yoksa "Confirm email" kapalı olmalı; Supabase'in hazır e-posta
+servisi yalnızca proje ekibine gönderir. URL Configuration → Site URL: yayındaki adres.
 
 `008`'den sonra `001`–`007`'yi yeniden çalıştırmayın: salondan bağımsız eski yetkileri geri getirirler.
 
@@ -97,9 +107,9 @@ SET slug = 'usta-berber', name = 'Usta Berber',
 WHERE slug = 'ilk-salon';
 ```
 
-**Yeni salon eklemek** (salon kayıt ekranı henüz yok): `salons` tablosuna satır ekleyin,
-personelini `salon_id` ile `staff` tablosuna yazın, hesabını `user_id` ile bağlayın,
-yöneticisini `is_admin = TRUE` yapın. Salon yöneticisi hizmet ve kataloğunu panelden girer.
+**Yeni salon:** berber uygulamada "Salonunu ekle" ile hesap açar ve salonunu kurar (taslak).
+Hizmetlerini ekleyip yayına başvurur; platform sahibi onaylar (`012_salon_onboarding.sql`
+sonundaki "ONAY" sorguları).
 
 **Storage Bucket'larını Oluştur:**
 Supabase Dashboard → Storage → New Bucket:
@@ -127,6 +137,19 @@ flutter run
 ```
 
 Tarayıcı konumu yalnız `https` veya `localhost` üzerinde verir.
+
+### 5. Web'de Yayınla (Cloudflare Pages)
+
+Yayın adresi: **https://kuafor-an2.pages.dev** (Cloudflare Pages projesi `kuafor`).
+
+```powershell
+flutter build web --release
+npx --yes wrangler@4 login          # ilk sefer: tarayıcıda Cloudflare izni
+npx --yes wrangler@4 pages deploy build/web --project-name kuafor --branch main --commit-dirty=true
+```
+
+`.env` derlemeye girer; içinde yalnızca Supabase adresi ve anon key olmalı. Klasör adındaki
+"ö" araçları bozarsa projeyi ASCII bir yola kopyalayıp orada derleyin.
 
 ---
 
