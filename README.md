@@ -309,7 +309,7 @@ alınamaz ve yetkisi kaldırılamaz.
 ## 📁 Proje Yapısı
 
 ```
-kuaför/
+kuafor/
 ├── .env                         ← Kimlik bilgileri (git'e ekleme!)
 ├── .env.example                 ← Şablon
 ├── pubspec.yaml
