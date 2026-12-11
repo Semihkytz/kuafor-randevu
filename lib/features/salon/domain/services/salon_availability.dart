@@ -42,6 +42,13 @@ abstract final class SalonAvailability {
         final byDistance = _compareNullableLast(a.distanceKm, b.distanceKm);
         if (byDistance != 0) return byDistance;
       }
+      // Konum yokken sunucu ada göre sıralar; "06 Kuaför", "123" gibi
+      // adresi bilinmeyen kayıtlar başa çıkmasın: adresi bilinen ve adı
+      // harfle başlayan salonlar önce.
+      if (a.distanceKm == null && b.distanceKm == null) {
+        final byInfo = _detailRank(a).compareTo(_detailRank(b));
+        if (byInfo != 0) return byInfo;
+      }
       return order[a]!.compareTo(order[b]!);
     });
     return result;
@@ -135,6 +142,15 @@ abstract final class SalonAvailability {
     final digits = salon.phone?.replaceAll(RegExp(r'[^0-9+]'), '');
     if (digits == null || digits.length < 7) return null;
     return Uri(scheme: 'tel', path: digits);
+  }
+
+  /// Küçük olan önce: 0 = şehri bilinen ve adı harfle başlayan,
+  /// 1 = ikisinden biri eksik, 2 = ikisi de eksik.
+  static int _detailRank(SalonEntity salon) {
+    final hasArea = salon.city?.trim().isNotEmpty ?? false;
+    final startsWithLetter =
+        !RegExp(r'^[0-9\W_]').hasMatch(salon.name.trim());
+    return (hasArea ? 0 : 1) + (startsWithLetter ? 0 : 1);
   }
 
   static bool _sameDay(DateTime a, DateTime b) =>

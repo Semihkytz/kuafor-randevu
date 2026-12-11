@@ -78,6 +78,25 @@ void main() {
         [soonest, sameTimeFar],
       );
     });
+
+    test('konum yokken adresi bilinen ve adı harfle başlayan önce', () {
+      SalonEntity rehber(String name, {String? city}) => SalonEntity(
+            id: name, slug: name, name: name, city: city,
+            bookingEnabled: false, fromDirectory: true,
+          );
+      final numara = rehber('06 Kuaför');
+      final rakamSehirli = rehber('11F Berber', city: 'Adana');
+      final sehirsiz = rehber('Ayna Kuaför');
+      final tam = rehber('Berber Ali', city: 'İstanbul');
+      // Sunucu sırası: ada göre.
+      final byName = [numara, rakamSehirli, sehirsiz, tam];
+
+      expect(
+        SalonAvailability.arrange(byName,
+            sort: SalonSort.nearest, onlyToday: false, now: now),
+        [tam, rakamSehirli, sehirsiz, numara],
+      );
+    });
   });
 
   group('rehber salonları', () {
