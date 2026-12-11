@@ -2,6 +2,8 @@
 
 Berberler için Flutter + Supabase uygulaması: müşteri en yakın berberi bulup randevu alır; her salon kendi hizmetini, personelini, kataloğunu ve randevularını yönetir. Şu an yalnız web hedefi var (`android/`, `ios/` klasörleri yok).
 
+### 🌐 [Canlı demo: kuafor-an2.pages.dev](https://kuafor-an2.pages.dev)
+
 ---
 
 ## 🚀 Özellikler
