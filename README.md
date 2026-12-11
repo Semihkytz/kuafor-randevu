@@ -4,6 +4,8 @@ Berberler için Flutter + Supabase uygulaması: müşteri en yakın berberi bulu
 
 ### 🌐 [Canlı demo: kuafor-an2.pages.dev](https://kuafor-an2.pages.dev)
 
+![Berber Bul ekranı](docs/ekranlar/berber-bul.png)
+
 ---
 
 ## 🚀 Özellikler
